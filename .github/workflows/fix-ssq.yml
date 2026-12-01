@@ -1,0 +1,32 @@
+name: fix-ssq-updated-flag
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download fix
+        run: curl -fL --retry 3 -o /tmp/fix.tar.gz "https://aka.doubaocdn.com/s/lTekpxRxJg"
+
+      - name: Apply fix
+        run: tar -xzf /tmp/fix.tar.gz -C .
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update-ssq.js
+          if git diff --cached --quiet; then
+            echo "无变化"
+            exit 0
+          fi
+          git commit -m "fix(ssq): report latest instead of updated when no new draw"
+          git push
