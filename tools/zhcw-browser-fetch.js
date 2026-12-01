@@ -16,7 +16,6 @@
  */
 'use strict';
 
-// v1.5.1：保留浏览器上下文抓取，CI 排队诊断用提交标记。
 const API = 'https://jc.zhcw.com/port/client_json.php';
 const WARMUP = 'https://www.zhcw.com/kjxx/dlt/';
 const LOTTERY_ID = 281;   // 中彩网：超级大乐透

@@ -363,7 +363,7 @@
    * 更新数据：按顺序尝试各数据源，返回 { rows, added, source, sourceName, mode, total }
    * @param {object} opts
    *   existingRows: 现有数据（最新在前）
-   *   sources: 数据源顺序，默认 ['sporttery','zhcw']
+   *   sources: 数据源顺序，默认 ['sina','sporttery','zhcw']
    *   full: 是否强制全量重建
    *   maxNewPages: 增量最多翻页数（默认 5）
    *   onProgress: (done,total,sourceId) => void

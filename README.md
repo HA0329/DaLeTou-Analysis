@@ -2,7 +2,7 @@
 
 把中国体育彩票「超级大乐透」的全部历史开奖，做成一个可以自己跑、自己更新、自己验证的**静态数据分析站**。
 
-纯 HTML / CSS / JavaScript，无构建、无第三方运行时依赖；一份 `data.js` 装下 2900+ 期开奖，浏览器打开即用。数据更新由「体彩官网 → 中彩网 → 无头浏览器」三级降级完成，GitHub Actions 每周一 / 三 / 六开奖后自动同步。
+纯 HTML / CSS / JavaScript，无构建、无第三方运行时依赖；一份 `data.js` 装下 2900+ 期开奖，浏览器打开即用。数据更新由「新浪彩票 → 体彩官网 → 中彩网 → 无头浏览器」四级降级完成，GitHub Actions 每周一 / 三 / 六开奖后自动同步。
 
 > ⚠️ **免责声明**：本项目仅用于数据分析与技术学习。所有统计、走势与「预测」结果**仅供娱乐参考，不构成任何购彩建议**。彩票开奖是独立随机事件，任何号码组合中奖概率相同，请理性购彩、量力而行。
 
@@ -12,9 +12,9 @@
 
 ## 为什么值得看
 
-- **数据是真的**：直接抓取体彩官网公开接口，按期号去重、排序、校验后才写入；页面上的「数据诊所」可以随时检测每个数据源是否可用。
+- **数据是真的**：直接抓取公开开奖接口，按期号去重、排序、校验后才写入；页面上的「数据诊所」可以随时检测数据源是否可用。
 - **统计是算的**：频率、遗漏、回补、和值、跨度、结构、重号、012 路、共现、奖金、返奖率、回测，全部在浏览器本地计算，没有预生成图片，也没有「看起来像分析」的随机数。
-- **更新是能用的**：GitHub Actions 过去每次失败，原因是 runner 的海外 IP 被体彩官网 WAF 拦截（HTTP 567）。现在会自动切到中彩网，必要时用无头 Chromium 在页面上下文里请求接口，不再「只让任务变绿、数据不动」。
+- **更新是能用的**：GitHub Actions 的海外 runner 访问体彩官网会被 WAF 返回 HTTP 567，访问中彩网接口会被 RST；现在默认走新浪彩票公开接口（`lottoType=201`，逐期详情含奖池 / 销量 / 奖级），实测 Actions 39 秒跑绿，不再「只让任务变绿、数据不动」。
 - **界面是认真的**：暖纸、朱砂、香槟金的设计系统，宋体标题 + 等宽数字，亮 / 暗双主题，吸顶导航、滚动进度、面板序号、号码球、分享图，一套完整的视觉语言。
 
 ---
@@ -60,7 +60,7 @@
 
 - **统计范围一键切换**：全部历史 / 近 2000 / 1000 / 500 / 300 / 100 / 50 期，所有统计与图表即时重算
 - **深色 / 浅色主题**：跟随系统偏好，也可手动切换并记忆（快捷键 `T`）
-- **数据诊所**：查看当前数据源、最新一期、覆盖期数、数据时间；一键探测体彩官网 / 中彩网是否可用
+- **数据诊所**：查看当前数据源、最新一期、覆盖期数、数据时间；一键探测体彩官网 / 中彩网是否可用（新浪源仅 Node/CI 使用，浏览器受其 ACAO 限制不展示）
 - **响应式 + 单行滚动导航**：22 个分区，手机端不撑高吸顶栏
 - **面板可折叠**（状态记忆）、图表悬停数值、`/` 聚焦搜索、`Esc` 关闭弹层、`U` 在线更新
 - **PWA 离线可用**：Service Worker 网络优先，断网时回退缓存
@@ -70,32 +70,41 @@
 
 ## 数据更新：这次到底修了什么
 
-### 过去的失败
+### 真正的失败原因
 
-GitHub Actions 的 runner 位于海外机房。体彩官网 `webapi.sporttery.cn` 对这类 IP 直接返回 **HTTP 567 WAF 拦截页**；换 UA、Referer、curl 都没有用。中彩网 `jc.zhcw.com` 的接口 TLS 握手成功后请求会被 RST；500.com、lottery.gov.cn 同样被拦。
+GitHub Actions 的 runner 位于海外机房，实测：
 
-于是定时任务每次都在 20 多秒后失败，`data.js` 长期停在旧期次。
+- 体彩官网 `webapi.sporttery.cn`：一律返回 **HTTP 567 WAF 拦截页**，换 UA / Referer / curl 都无效
+- 中彩网 `jc.zhcw.com`：TLS 握手成功后请求被 **RST**
+- 500.com、lottery.gov.cn：同样 567
+- `www.zhcw.com` 页面本身 200，但页面里的 JS 仍去请求 `jc.zhcw.com`，一样被 RST
+- 无头 Chromium 从 runner 打开中彩网，等待 90 秒后仍失败（run #74 跑了 2 分 9 秒）
 
-### 现在的三级降级
+另一层问题是「queued」：旧的 `concurrency.group` 被历史排队 run 占住，新触发的更新一直等锁，看起来像 runner 不够用。
+
+### 现在的四级降级
 
 | 层级 | 数据源 | 适用场景 |
 | --- | --- | --- |
-| 1 | 体彩官网 JSON | 国内网络 / 本地服务器，官方字段最全 |
-| 2 | 中彩网公开 JSON（`transactionType=10001001&lotteryId=281`） | 官网被 WAF 拦截时；含奖池、销量、完整奖级 |
-| 3 | 无头 Chromium 打开中彩网页面，在页面上下文 `fetch` 接口 | 机房 IP 连中彩网接口也被 RST 时，用浏览器 TLS 指纹与 Cookie 通过 WAF |
+| 1 | 新浪彩票 `gameOpenList` + `gameOpenInfo`（`lottoType=201`） | GitHub Actions / 海外 IP 默认源；列表取期号，逐期详情补奖池、销量、奖级；只做增量 |
+| 2 | 体彩官网 JSON | 国内网络 / 本地服务器，官方字段最全 |
+| 3 | 中彩网公开 JSON（`transactionType=10001001&lotteryId=281`） | 官网被 WAF 拦截时；含奖池、销量、完整奖级 |
+| 4 | 无头 Chromium 打开中彩网页面，在页面上下文 `fetch` 接口 | 以上都失败时的最后兜底 |
 
-浏览器端还支持 JSONP（中彩网接口支持 `callback`），所以 GitHub Pages 上的「在线更新」不依赖任何第三方 CORS 代理。
+新浪接口的 `Access-Control-Allow-Origin` 只允许 `sina.com.cn`，所以它只在 Node / CI 中使用；浏览器端的「在线更新」仍走官网直连 + 中彩网 JSONP，不依赖第三方 CORS 代理。
 
 ### 更新流程
 
 ```text
 读取现有 data.js
    ↓
-探测数据源（官网 → 中彩网 → 浏览器兜底）
+探测数据源（新浪 → 官网 → 中彩网 → 浏览器兜底）
    ↓
 增量抓取：遇到已存在期号立即停止
    ↓
-期号缺口检测：发现中间缺期则转全量
+新浪逐期取详情，补齐奖池 / 销量 / 奖级
+   ↓
+期号缺口检测：新浪只做增量，缺口自动切到可全量的源
    ↓
 去重 / 按期号降序 / 字段与号码范围校验
    ↓
@@ -108,10 +117,12 @@ GitHub Actions 的 runner 位于海外机房。体彩官网 `webapi.sporttery.cn
 
 - 定时：每周一 / 三 / 六 **21:45** 与 **23:00**（北京时间），即 UTC `13:45`、`15:00`
 - 手动：Actions → `Update Lottery Data` → `Run workflow`，可勾选 `force_full`、指定 `source`
-- 依赖：`playwright@1.61.1` + `npx playwright install --with-deps chromium`
+- 并发：`group: update-lottery-data-v2`。旧组被历史 queued run 占死，2026-12-01 起换新组，避免「新 run 一直 queued」
+- 依赖：`playwright@1.61.1` + `npx playwright install --with-deps chromium`（仅最后兜底用）
 - 命令：`node update.js --json --browser`
 - 提交：仅 `data.js` 有变化时提交；push 失败自动 rebase 重试 3 次
-- 日志：每一步写入 `$GITHUB_STEP_SUMMARY`，失败时能直接看到是哪个数据源、什么错误
+- 日志：每一步写入 `$GITHUB_STEP_SUMMARY`，失败时追加 `update-error.log` 摘要
+- 实测：2026-12-01 run #75 成功，39 秒；数据 2955 期，最新 26137（2026-11-30）
 
 > `GITHUB_TOKEN` 的 push 不会触发其他 workflow，这是 GitHub 的安全设计；本项目不需要链式触发，Pages 会按 `data.js` 的提交正常重新部署。
 
@@ -139,17 +150,18 @@ PORT=9000 node server.js  # 自定义端口
 ### 更新数据
 
 ```bash
-node update.js                 # 增量更新（官网 → 中彩网）
+node update.js                 # 增量更新（新浪 → 官网 → 中彩网）
 node update.js --check         # 只检查，不写文件
+node update.js --source=sina   # 指定新浪（CI 默认源，仅增量）
 node update.js --source=zhcw   # 指定中彩网
 node update.js --browser       # 允许无头浏览器兜底（CI 用）
-node update.js --full          # 强制全量重建
+node update.js --full          # 强制全量重建（官网 / 中彩网）
 ```
 
 ### 测试
 
 ```bash
-npm test     # 64 项 node:test 用例
+npm test     # 65 项 node:test 用例
 npm run lint # 所有 JS 语法检查
 ```
 
@@ -164,7 +176,7 @@ npm run lint # 所有 JS 语法检查
 index.html                  旧链接跳转页
 css/styles.css              设计系统：亮暗主题、响应式、号码球、面板、弹窗
 js/dlt-shared.js            通用工具：格式化、转义、数据转换与校验、CSV、可复现随机
-js/dlt-sources.js           数据源适配层：官网 / 中彩网 / JSONP / 浏览器兜底 / 健康检查
+js/dlt-sources.js           数据源适配层：新浪 / 官网 / 中彩网 / JSONP / 浏览器兜底 / 健康检查
 js/dlt-core.js              统计引擎：computeAll / 预测 / 回测，不碰 DOM
 js/dlt-charts.js            轻量 Canvas 图表：柱状 / 折线 / 热力图，DPR 适配与 tooltip
 js/dlt-check.js             中奖查询（2026 新规 7 奖级）
@@ -260,10 +272,10 @@ Charts.register(canvas, () => Charts.bar(canvas, { ... }));
 A：页面更新只影响你当前浏览器的 `localStorage` 缓存；Actions 更新的是仓库里的 `data.js`。前者让你立刻看到最新数据，后者让所有访客打开页面时就有较新的兜底数据。
 
 **Q：为什么官网接口在本地能用，GitHub Actions 却失败？**
-A：官网对机房 / 海外 IP 做了 WAF 拦截。本地国内网络通常正常；CI 需要走中彩网或无头浏览器兜底。
+A：官网对机房 / 海外 IP 做了 WAF 拦截（HTTP 567）。CI 现在默认走新浪彩票公开接口；新浪不可用时才依次切官网、中彩网、无头浏览器。
 
 **Q：数据源之间字段不一致怎么办？**
-A：新增期次优先使用官网；官网不可用时才用中彩网。中彩网老期次的奖池 / 销量 / 奖级与官网存在少量差异，因此只对新增期使用中彩网，不轻易全量覆盖历史。所有写入前都会经过 `assertRows` 校验。
+A：新增期次优先使用新浪（逐期详情与官网 26137 期逐字段一致）；新浪不可用时用官网 / 中彩网。中彩网老期次的奖池 / 销量 / 奖级与官网存在少量差异，因此只对新增期使用，不轻易全量覆盖历史。所有写入前都会经过 `assertRows` 校验。
 
 **Q：为什么分享图里的回测数据是「—」？**
 A：先在「下一期预测」面板点一次「历史回测」，再生成分享图；回测结果只存在于当前页面会话，不会上传。
@@ -274,13 +286,13 @@ A：先在「下一期预测」面板点一次「历史回测」，再生成分�
 
 ### v1.5（本次）
 
-- **修复自动更新**：新增多源适配层与无头浏览器兜底，解决 GitHub Actions 被体彩官网 WAF（HTTP 567）拦截导致的长期失败
-- **数据层重构**：`js/dlt-sources.js` 统一官网 / 中彩网 / JSONP / 浏览器抓取；`update.js` 支持 `--source`、`--browser`、`--force-browser`
+- **修复自动更新**：新增新浪彩票增量源，绕开 GitHub Actions 海外 IP 对体彩官网（HTTP 567）与中彩网（RST）的 WAF 拦截；同时重置更新任务并发组，解决 run 长期 queued
+- **数据层重构**：`js/dlt-sources.js` 统一新浪 / 官网 / 中彩网 / JSONP / 浏览器抓取；`update.js` 支持 `--source`、`--browser`、`--force-browser`
 - **视觉全面改版**：暖纸 + 朱砂 + 香槟金设计系统、宋体标题、号码球、亮暗主题、吸顶毛玻璃、滚动进度、面板序号
 - **新增数据诊所**：数据源健康检查、当前数据摘要、自动更新说明
 - **新增分享图**：1080×1350 PNG，含推荐号码、评分 TOP、回测表现
 - **体验细节**：快捷键 `T` / `U`、平滑锚点、移动端顶栏收敛、PWA 缓存更新
-- 测试 64 项全通过
+- 测试 65 项全通过
 
 ### v1.4
 
