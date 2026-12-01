@@ -1,0 +1,99 @@
+name: Update SSQ Lottery Data
+
+# 双色球开奖后自动同步 ssq-data.js。
+# 数据源：新浪彩票公开接口（lottoType=101），列表直接带红球/蓝球，
+# 最近 500 期再补奖池、销量与奖级；不依赖 Playwright，runner 可直连。
+#
+# 北京时间（UTC+8）周二 / 周四 / 周日 21:15 开奖：
+#   21:45 = UTC 13:45（开奖后 30 分钟）
+#   23:00 = UTC 15:00（兜底：接口延迟或前一次排队）
+on:
+  schedule:
+    - cron: '45 13 * * 0,2,4'
+    - cron: '0 15 * * 0,2,4'
+  push:
+    paths:
+      - 'update-ssq.js'
+      - 'js/ssq-shared.js'
+      - '.github/workflows/update-ssq-data.yml'
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: '强制全量重建（默认增量）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-ssq-data-v1
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Update ssq-data.js
+        id: update
+        run: |
+          ARGS="--json"
+          if [ "${{ inputs.force_full }}" = "true" ]; then ARGS="$ARGS --full"; fi
+          echo "运行：node update-ssq.js $ARGS"
+          node update-ssq.js $ARGS > update-ssq-result.json 2> update-ssq-error.log
+          node -e '
+            const r = require("./update-ssq-result.json");
+            const fs = require("fs");
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+              "### 双色球开奖数据更新",
+              "",
+              "| 项目 | 值 |",
+              "| --- | --- |",
+              "| 结果 | " + (r.updated ? "已更新" : "已是最新") + " |",
+              "| 模式 | " + (r.mode === "full" ? "全量重建" : "增量更新") + " |",
+              "| 数据源 | " + (r.sourceName || r.source) + " |",
+              "| 期数 | " + r.rows + " |",
+              "| 最新一期 | 第 " + r.latest + " 期（" + (r.latestDate || "") + "） |",
+              "| 本次新增 | " + (r.added || 0) + " 期 |",
+              ""
+            ].join("\n"));
+          '
+
+      - name: 失败诊断
+        if: failure()
+        run: |
+          echo '### 双色球自动更新失败诊断' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -120 update-ssq-error.log >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo '无错误日志' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet ssq-data.js; then
+            echo "ssq-data.js 无变化，无需提交"
+            exit 0
+          fi
+          git add ssq-data.js
+          git commit -m "chore(ssq-data): auto-update double color ball data [skip ci]"
+          for i in 1 2 3; do
+            if git push; then
+              echo "ssq-data.js 已更新并推送"
+              exit 0
+            fi
+            echo "push 失败，第 $i 次重试前先同步远端…"
+            git pull --rebase --autostash
+            sleep 5
+          done
+          echo "推送多次失败，请检查仓库权限" >&2
+          exit 1
