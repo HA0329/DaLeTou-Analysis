@@ -11,15 +11,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download release bundle
-        run: curl -fsSL 'https://aka.doubaocdn.com/s/A3LYzRXPga' -o /tmp/release.tar.gz && tar xzf /tmp/release.tar.gz -C .
+        run: curl -fsSL 'https://aka.doubaocdn.com/s/eRJIsVF9HL' -o /tmp/release.tar.gz && tar xzf /tmp/release.tar.gz -C .
       - name: Commit and push
         run: |
+          set -e
           git config user.name "HA0329"
           git config user.email "HA0329@users.noreply.github.com"
-          git add js/dlt-sources.js js/dlt-shared.js update.js tools/zhcw-browser-fetch.js .gitignore
+          git rm -f data.js.bak diag-result.md tools/net-diagnose.mjs 2>/dev/null || true
+          git add -A
           if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
-          git commit -m "feat: 多源数据更新架构（官网/中彩网/无头浏览器兜底）"
-          git push
+          git commit -m "feat: v1.5 多源自动更新修复 + 视觉与交互全面改版"
+          for i in 1 2 3; do
+            if git push; then echo 'pushed'; exit 0; fi
+            echo "push failed, retry $i"
+            git pull --rebase --autostash || true
+            sleep 3
+          done
+          exit 1
       - name: Dispatch data update
         run: |
           curl -fsS -X POST \
