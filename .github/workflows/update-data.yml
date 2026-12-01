@@ -63,14 +63,13 @@ jobs:
       - name: Update data.js
         id: update
         run: |
-          set -o pipefail
           ARGS="--json --browser"
           if [ "${{ inputs.force_full }}" = "true" ]; then ARGS="$ARGS --full"; fi
           if [ "${{ inputs.source }}" != "" ] && [ "${{ inputs.source }}" != "auto" ]; then
             ARGS="$ARGS --source=${{ inputs.source }}"
           fi
           echo "运行：node update.js $ARGS"
-          node update.js $ARGS | tee update-result.json
+          node update.js $ARGS > update-result.json 2> update-error.log
           node -e '
             const r = require("./update-result.json");
             const fs = require("fs");
@@ -89,6 +88,14 @@ jobs:
             ].join("\n");
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines);
           '
+
+      - name: 失败诊断
+        if: failure()
+        run: |
+          echo '### 自动更新失败诊断' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -120 update-error.log >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo '无错误日志' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Commit and push if changed
         run: |
