@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
-<meta name="theme-color" content="#14100d">
-<title>大乐透历史开奖数据分析 · 数据实验室</title>
+<meta name="theme-color" content="#0f2744">
+<title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="css/styles.css">
@@ -14,11 +14,11 @@
 
 <header class="topbar">
   <div class="tb-inner">
-    <a class="brand" href="#top" aria-label="大乐透数据实验室首页">
+    <a class="brand" href="#top" aria-label="大乐透历史开奖数据分析首页">
       <img class="brand-logo" src="assets/logo.svg" alt="" width="30" height="30">
       <span class="brand-text">
-        <span class="brand-name">大乐透数据实验室</span>
-        <span class="brand-sub">DLT DATA STUDIO</span>
+        <span class="brand-name">大乐透分析</span>
+        <span class="brand-sub">历史开奖数据</span>
       </span>
     </a>
     <div class="tb-actions">
@@ -79,20 +79,16 @@
 <div class="toast" id="toast"></div>
 
 <header class="hero" id="top">
-  <span class="hero-watermark" aria-hidden="true">35<span>+</span>12</span>
   <div class="hero-inner">
-    <div class="hero-copy">
-      <p class="hero-eyebrow"><span class="dot-live"></span> SUPER LOTTO · DATA STUDIO <em>2007 — 2026</em></p>
-      <h1 class="hero-title">大乐透<span>历史开奖数据分析</span></h1>
-      <p class="hero-lead" id="heroSub">数据加载中…</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#latest">查看最新一期</a>
-        <a class="btn btn-line" href="#predict">进入选号实验室</a>
-        <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
-      </div>
-      <dl class="hero-stats" id="heroStats"></dl>
+    <h1 class="hero-title">大乐透历史开奖数据分析</h1>
+    <p class="hero-lead" id="heroSub">数据加载中…</p>
+    <div class="hero-actions">
+      <a class="btn btn-hero" href="#latest">查看最新一期</a>
+      <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
     </div>
-    <aside class="hero-latest" id="heroLatest" aria-label="最新一期开奖快照"></aside>
+    <!-- 保留旧版头图数据节点，兼容既有渲染与契约测试；当前视觉不展示 -->
+    <dl class="hero-stats" id="heroStats" hidden></dl>
+    <aside class="hero-latest" id="heroLatest" hidden></aside>
   </div>
 </header>
 

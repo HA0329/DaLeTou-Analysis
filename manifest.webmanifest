@@ -1,13 +1,13 @@
 {
-  "name": "大乐透数据实验室",
-  "short_name": "大乐透数据",
+  "name": "大乐透历史开奖数据分析",
+  "short_name": "大乐透分析",
   "description": "超级大乐透全量历史开奖数据分析：走势、遗漏、和值、跨度、重号、共现、奖金与返奖率、中奖查询与历史回测；官网 / 中彩网多源自动更新。",
   "lang": "zh-CN",
   "start_url": "./大乐透历史数据分析.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f0e4",
-  "theme_color": "#c8102e",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0f2744",
   "icons": [
     {
       "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23e23a3a'/%3E%3Ctext x='96' y='130' font-size='104' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E7%3C/text%3E%3C/svg%3E",

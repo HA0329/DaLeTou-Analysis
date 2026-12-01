@@ -92,12 +92,12 @@
   // ---------- 主题 ----------
   var CHART_THEME = {
     light: {
-      grid: '#eee6d7', axis: '#a49a88', label: '#7d7466', value: '#3d3832', highlight: '#191613', heatEmpty: '#faf6ed',
-      heatPalette: ['#f3ecdf', '#f9dcd8', '#f2b8b2', '#e88d86', '#d95a54', '#c8102e'],
-      heatDiverging: ['#1f4e8c', '#6d94c9', '#c9d9ee', '#f5f1e9', '#f2b8b2', '#e88d86', '#c8102e']
+      grid: '#e8edf4', axis: '#94a3b8', label: '#64748b', value: '#334155', highlight: '#0f172a', heatEmpty: '#f8fafc',
+      heatPalette: ['#eef2f7', '#fbdcdc', '#f3b6b8', '#e88d86', '#d95a54', '#c8102e'],
+      heatDiverging: ['#245a9b', '#6d94c9', '#c9d9ee', '#f4f6f9', '#f2b8b2', '#e88d86', '#c8102e']
     },
     dark: {
-      grid: '#242832', axis: '#6f7684', label: '#9d9588', value: '#d8d1c4', highlight: '#f2ede3', heatEmpty: '#191c22',
+      grid: '#223149', axis: '#64748b', label: '#94a3b8', value: '#cbd5e1', highlight: '#f8fafc', heatEmpty: '#0f1a2b',
       heatPalette: ['#1a1f2a', '#3a1d1e', '#5c2528', '#8a2f30', '#b83c3c', '#ff5c55'],
       heatDiverging: ['#5b84cc', '#7aa2e8', '#243248', '#191c22', '#5c2528', '#b83c3c', '#ff5c55']
     }
@@ -476,6 +476,8 @@
   }
 
   function buildHero() {
+    var latestEl = $('heroLatest'), statsEl = $('heroStats');
+    if (!latestEl && !statsEl) return;
     var last = SAll.lastDraw;
     var prev = SAll.chrono[SAll.chrono.length - 2];
     var repeat = prev ? last[2].filter(function (n) { return prev[2].indexOf(n) >= 0; }) : [];
@@ -484,7 +486,7 @@
     var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
     var fb = last[2].map(function (n) { return ball(n, 'f', false, numStatTitle('f', n)); }).join('');
     var bb = last[3].map(function (n) { return ball(n, 'b', false, numStatTitle('b', n)); }).join('');
-    $('heroLatest').innerHTML =
+    if (latestEl) latestEl.innerHTML =
       '<div class="hl-top"><span class="hl-kicker">Latest Draw</span><span class="hl-issue">第 ' + last[0] + ' 期</span></div>' +
       '<div class="hl-balls">' + fb + '<span class="hl-divider"></span>' + bb + '</div>' +
       '<div class="hl-date">' + last[1] + ' · ' + Shared.weekdayName(last[1]) + ' · ' + (repeat.length ? '重号 ' + repeat.length + ' 个' : '无重号') + '</div>' +
@@ -496,7 +498,7 @@
       '<div class="hl-foot"><span>距下一期开奖</span><b id="heroCountdown">计算中…</b></div>';
 
     var years = ((new Date(last[1]) - new Date(SAll.firstDraw[1])) / (365.25 * 24 * 3600 * 1000)).toFixed(1);
-    $('heroStats').innerHTML =
+    if (statsEl) statsEl.innerHTML =
       '<div><dt>覆盖期数</dt><dd>' + SAll.n + '<small>期</small></dd></div>' +
       '<div><dt>时间跨度</dt><dd>' + years + '<small>年</small></dd></div>' +
       '<div><dt>最新开奖</dt><dd style="font-size:15px;">' + last[1] + '</dd></div>' +
@@ -1805,7 +1807,7 @@
           if (on && a.scrollIntoView) a.scrollIntoView({ inline: 'center', block: 'nearest' });
         });
       });
-    }, { rootMargin: '-40% 0px -55% 0px' });
+    }, { rootMargin: '-20% 0px -65% 0px' });
     document.querySelectorAll('section[id]').forEach(function (el) { io.observe(el); });
 
     var resizeTimer = null;
