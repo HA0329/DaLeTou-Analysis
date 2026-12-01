@@ -138,8 +138,13 @@ function createSandbox(opts) {
       const key = String(el.src || '').split('?')[0].split('/').pop();
       const payload = Object.prototype.hasOwnProperty.call(rawDataMap, key) ? rawDataMap[key] : undefined;
       Promise.resolve().then(() => {
-        if (payload !== undefined) sandbox.RAW_DATA = payload;
-        if (typeof el.onload === 'function') el.onload();
+        if (payload !== undefined) {
+          sandbox.RAW_DATA = payload;
+          if (typeof el.onload === 'function') el.onload();
+        } else if (typeof el.onerror === 'function') {
+          // 无对应数据的动态脚本（如跨域 JSONP）模拟网络失败，避免异步用例悬挂
+          el.onerror(new Error('script load failed'));
+        }
       });
     }
     return el;

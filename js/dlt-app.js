@@ -92,20 +92,20 @@
   // ---------- 主题 ----------
   var CHART_THEME = {
     light: {
-      grid: '#edf0f5', axis: '#9aa1ad', label: '#7a8291', value: '#4a5160', highlight: '#20242e', heatEmpty: '#f7f8fb',
-      heatPalette: ['#eef3fb', '#f8d7d7', '#f4b1b1', '#ef8a8a', '#e55d5d', '#c22a2a'],
-      heatDiverging: ['#2f6fd6', '#7fa4e0', '#c9dbf5', '#f2f4f8', '#f4b1b1', '#e55d5d', '#c22a2a']
+      grid: '#eee6d7', axis: '#a49a88', label: '#7d7466', value: '#3d3832', highlight: '#191613', heatEmpty: '#faf6ed',
+      heatPalette: ['#f3ecdf', '#f9dcd8', '#f2b8b2', '#e88d86', '#d95a54', '#c8102e'],
+      heatDiverging: ['#1f4e8c', '#6d94c9', '#c9d9ee', '#f5f1e9', '#f2b8b2', '#e88d86', '#c8102e']
     },
     dark: {
-      grid: '#252c39', axis: '#7c8598', label: '#8b94a6', value: '#c3cad8', highlight: '#e6eaf2', heatEmpty: '#232a36',
-      heatPalette: ['#1e2a3d', '#4a2530', '#7a2f39', '#a83a44', '#d04a52', '#ff6b6b'],
-      heatDiverging: ['#3f74c8', '#5b8de0', '#2b3a52', '#232a36', '#7a2f39', '#c04a52', '#ff6b6b']
+      grid: '#242832', axis: '#6f7684', label: '#9d9588', value: '#d8d1c4', highlight: '#f2ede3', heatEmpty: '#191c22',
+      heatPalette: ['#1a1f2a', '#3a1d1e', '#5c2528', '#8a2f30', '#b83c3c', '#ff5c55'],
+      heatDiverging: ['#5b84cc', '#7aa2e8', '#243248', '#191c22', '#5c2528', '#b83c3c', '#ff5c55']
     }
   };
   function applyTheme(name) {
     document.documentElement.setAttribute('data-theme', name);
     var btn = $('btnTheme');
-    if (btn) btn.textContent = name === 'dark' ? '☀️' : '🌙';
+    if (btn) btn.textContent = name === 'dark' ? '☀' : '☾';
     Charts.setTheme(CHART_THEME[name] || CHART_THEME.light);
     store(THEME_KEY, name);
   }
@@ -137,19 +137,25 @@
       var b = String((window.RAW_DATA[0] && window.RAW_DATA[0][0]) || '');
       if (a >= b) return { rows: cache.rows, meta: { source: 'cache', fetchedAt: cache.fetchedAt } };
     }
+    var dm = window.DATA_META || {};
+    if (dm.latest && dm.source) {
+      var ts = dm.generatedAt ? Date.parse(dm.generatedAt) : NaN;
+      return {
+        rows: window.RAW_DATA,
+        meta: { source: 'repo', sourceName: dm.sourceName || '仓库同步数据', fetchedAt: isNaN(ts) ? null : ts }
+      };
+    }
     return { rows: window.RAW_DATA, meta: { source: 'builtin', fetchedAt: null } };
   }
 
   // ---------- 在线数据 ----------
-  // 体彩官网真实 API。
-  // 关键事实（已实测验证）：该接口响应带 Access-Control-Allow-Origin: *，
-  // 浏览器可以从任意站点（含 GitHub Pages）直接 fetch，无需任何代理。
-  // 唯一限制是必须带 Referer（缺失会被 WAF 返回 567）——浏览器发 XHR 会自动携带且 JS 无法移除，故不构成障碍。
-  var REAL_API = 'https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry';
+  // 数据源适配统一交给 js/dlt-sources.js（与 update.js / GitHub Actions 共用）：
+  //   sporttery → zhcw 自动降级；本地模式走 /dlt-api 同源代理，Pages / file:// 走直连或 JSONP。
+  var Sources = window.DltSources;
   // 是否本地模式：file:// 或 localhost / 127.0.0.1
   var IS_LOCAL = location.protocol === 'file:' ||
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  // 本地模式走 /dlt-api 代理（同源，避开 file:// 的跨域限制）；Pages 模式直连官网
+  var REAL_API = (Sources && Sources.SPORTTERY_API) || 'https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry';
   var API_BASE = IS_LOCAL
     ? (location.protocol === 'file:' ? 'http://127.0.0.1:8123' : location.origin) + '/dlt-api'
     : REAL_API;
@@ -157,81 +163,10 @@
     ? (location.protocol === 'file:' ? 'http://127.0.0.1:8123' : location.origin) + '/save-data'
     : null;
 
-  // 公共 CORS 代理 —— 仅在「直连官网失败」时兜底。
-  // 注意：这些免费代理极不稳定（实测 allorigins / codetabs 返回 522、corsproxy.io 返回 401），
-  // 因此只作为最后手段，绝不能当主路径。
-  var CORS_PROXIES = [
-    function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
-    function (u) { return 'https://corsproxy.io/?url=' + encodeURIComponent(u); },
-    function (u) { return 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u); }
-  ];
-
-  // 单次请求（不重试）。每次尝试独立创建超时计时器，
-  // 避免多个候选地址共用同一个已过期的 AbortSignal 导致后续尝试瞬间失败。
-  function fetchOnce(url) {
-    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
-    // 只带 Accept（属于 CORS 安全列表头），保证请求是「简单请求」：
-    // 一旦触发 OPTIONS 预检，官网 WAF 会返回 567，请求必失败。
-    return fetch(url, {
-      headers: { 'Accept': 'application/json, text/javascript, */*; q=0.01' },
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }).finally(function () { if (timer) clearTimeout(timer); });
-  }
-
-  // 取数据：优先直连官网，失败再依次尝试 CORS 代理，最后整体重试
-  function tryFetch(url, n) {
-    var urls = [url];
-    // 本地模式请求的是 server.js 代理（已同源），无需再套公共代理
-    if (!IS_LOCAL) CORS_PROXIES.forEach(function (p) { urls.push(p(url)); });
-
-    var lastErr = null;
-    function attempt(idx) {
-      if (idx >= urls.length) return Promise.reject(lastErr || new Error('所有数据通道均不可用'));
-      return fetchOnce(urls[idx]).catch(function (e) {
-        lastErr = e;
-        return attempt(idx + 1);
-      });
-    }
-
-    return Promise.resolve().then(function () { return attempt(0); }).catch(function (e) {
-      if (n < 2) {
-        return new Promise(function (r) { setTimeout(r, 800 * (n + 1)); }).then(function () { return tryFetch(url, n + 1); });
-      }
-      throw e;
-    });
-  }
-
-  // 增量抓取：官网列表最新在前，遇到已存在期号即停止（全量约 30 页 → 通常 1 页）
-  async function fetchAllFromApi(existingSet, onProgress, maxPages) {
-    var all = [], page = 1, total = null, stopped = false;
-    while (true) {
-      var url = API_BASE + '?gameNo=85&provinceId=0&pageSize=' + PAGE_SIZE + '&isVerify=1&pageNo=' + page;
-      var j = await tryFetch(url, 0);
-      if (!j || !j.success || !j.value || !Array.isArray(j.value.list)) throw new Error('接口返回格式异常');
-      if (total === null) total = j.value.total;
-      var list = j.value.list;
-      for (var i = 0; i < list.length; i++) {
-        if (existingSet && existingSet[list[i].lotteryDrawNum]) { stopped = true; break; }
-        all.push(list[i]);
-      }
-      if (onProgress) onProgress(all.length, total, stopped);
-      if (stopped) break;
-      if (maxPages && page >= maxPages) break;
-      if (list.length < PAGE_SIZE || all.length >= total) break;
-      page++;
-      await new Promise(function (r) { setTimeout(r, 120); });
-    }
-    return { list: all, total: total, stopped: stopped };
-  }
-
   function setUpdateUI(running, pct, text) {
     var btn = $('btnUpdate');
     btn.disabled = running;
-    btn.textContent = running ? '⏳ 更新中' : '🔄 在线更新';
+    btn.textContent = running ? '更新中…' : '在线更新';
     $('btnSaveData').disabled = running;
     $('updateBar').hidden = !running;
     if (running) {
@@ -240,29 +175,32 @@
     }
   }
 
-  // 抓取 + 合并（供「在线更新」与「写入数据文件」共用），返回 { rows, added, fullList }
+  // 抓取 + 合并（供「在线更新」「写入数据文件」「数据诊所」共用）
   async function fetchAndMerge() {
-    var existing = state.rows;
-    var existingSet = {};
-    existing.forEach(function (r) { existingSet[r[0]] = true; });
-    var progress = function (done, total, stopped) {
-      setUpdateUI(true, stopped ? 100 : (total ? Math.round(done / total * 100) : 6), '已获取 ' + done + ' 期新数据（仅拉取缺失期次）');
+    if (!Sources) throw new Error('数据源模块未加载（js/dlt-sources.js）');
+    var progress = function (done, total, sourceId) {
+      var name = sourceId === 'zhcw' ? '中彩网' : '体彩官网';
+      setUpdateUI(true, total ? Math.min(99, Math.round(done / total * 100)) : 6, name + '：已获取 ' + done + ' 期');
     };
-    var res = await fetchAllFromApi(existingSet, progress);
-    var list = res.list, fullList = false;
-    // 兜底：官网总期数多于「本地 + 本次新增」时说明历史中间有缺期，改为全量重建
-    if (res.stopped && res.total != null && res.total > existing.length + list.length) {
-      setUpdateUI(true, 6, '检测到官网期号跳变（中间可能缺期），触发全量重建…');
-      res = await fetchAllFromApi(null, function (done, total) {
-        setUpdateUI(true, total ? Math.round(done / total * 100) : 6, '全量重建中：已获取 ' + done + ' / ' + total + ' 期');
-      });
-      list = res.list;
-      fullList = true;
-    }
-    if (!list.length) return { rows: existing, added: 0, fullList: false, empty: true };
-    var rows = fullList ? list.map(Shared.toRow) : Shared.mergeRows(list.map(Shared.toRow), existing);
-    Shared.assertRows(rows, { min: 100 });
-    return { rows: rows, added: rows.length - existing.length, fullList: fullList };
+    var res = await Sources.update({
+      existingRows: state.rows,
+      sources: ['sporttery', 'zhcw'],
+      sportteryBase: API_BASE,
+      jsonp: true,
+      maxNewPages: 6,
+      timeout: IS_LOCAL ? 20000 : 12000,
+      onProgress: progress,
+      onSourceError: function (id, err) {
+        if (IS_LOCAL) console.warn('[DLT] 数据源 ' + id + ' 不可用：' + err.message);
+      }
+    });
+    return {
+      rows: res.rows,
+      added: res.added,
+      source: res.source,
+      sourceName: res.sourceName,
+      empty: res.mode === 'none'
+    };
   }
 
   // Pages 模式下从同源加载最新 data.js（由 GitHub Action 定时更新），绕开 CORS
@@ -297,12 +235,11 @@
   async function doUpdate() {
     if (btnBusy) return;
     btnBusy = true;
-    setUpdateUI(true, 2, '正在连接中国体育彩票官网…');
+    setUpdateUI(true, 2, '正在连接数据源…');
     try {
-      var rows = null, added = 0, via = 'online';
+      var rows = null, added = 0, via = 'online', srcName = '';
       var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
 
-      // 第一优先：直连体彩官网，拿到的是真正的实时数据（官网接口带 ACAO:*，浏览器可直连）
       try {
         var res = await fetchAndMerge();
         if (res.empty) {
@@ -311,10 +248,11 @@
         }
         rows = res.rows;
         added = res.added;
+        srcName = res.sourceName;
       } catch (apiErr) {
-        // 第二优先：官网不可用时，退回同源 data.js（由 GitHub Action 定时同步，可能略旧）
-        if (IS_LOCAL) throw apiErr;   // 本地模式没有这条退路，直接报错
-        setUpdateUI(true, 30, '官网接口暂时不可用，改用仓库已同步的数据…');
+        // 官网 / 中彩网都不可用时，退回同源 data.js（由 GitHub Action 定时同步，可能略旧）
+        if (IS_LOCAL) throw apiErr;
+        setUpdateUI(true, 30, '在线数据源暂时不可用，改用仓库已同步的数据…');
         var latest = await loadLatestDataJs();
         var newLatest = String((latest[0] && latest[0][0]) || '');
         if (newLatest <= curLatest) {
@@ -327,16 +265,18 @@
       }
 
       var now = Date.now();
-      setData(rows, { source: via === 'repo' ? 'repo' : 'online', fetchedAt: now });
+      setData(rows, via === 'repo'
+        ? { source: 'repo', sourceName: '仓库同步数据', fetchedAt: now }
+        : { source: 'online', sourceName: srcName || '官网实时', fetchedAt: now });
       writeCache(rows, now);
       toast('✅ ' + (added > 0 ? '新增 ' + added + ' 期，' : '') + '已更新至第 ' + rows[0][0] + ' 期（' + rows[0][1] + '），共 ' + rows.length + ' 期' +
-        (via === 'repo' ? '（官网直连失败，取自仓库同步数据）' : ''), true);
+        (via === 'repo' ? '（在线数据源不可用，取自仓库同步数据）' : '（数据源：' + (srcName || '官网实时') + '）'), true);
     } catch (e) {
       var msg = e.message;
       if (e instanceof TypeError || /failed to fetch/i.test(msg) || /均不可用/.test(msg)) {
         msg = IS_LOCAL
           ? '浏览器禁止 file:// 页面跨域请求。请通过「启动页面.bat」打开本页（本地服务器模式）后再点在线更新'
-          : '无法连接体彩官网，且仓库同步数据不可用。请检查网络后重试；当前仍按已有数据显示';
+          : '无法连接在线数据源，且仓库同步数据不可用。请检查网络后重试；当前仍按已有数据显示';
       }
       toast('❌ 更新失败：' + msg, false);
     } finally {
@@ -347,13 +287,12 @@
 
   async function doSaveData() {
     if (btnBusy) return;
-    // Pages 是纯静态站，没有后端接口，无法写回 data.js
     if (!IS_LOCAL) {
-      toast('💡 GitHub Pages 为纯静态站点，无法写回 data.js。点「🔄 在线更新」即可实时获取官网最新开奖并缓存到浏览器本地；若想改写 data.js，请克隆仓库后本地运行「启动页面.bat」', false);
+      toast('💡 GitHub Pages 为纯静态站点，无法写回 data.js。点「在线更新」即可实时获取最新开奖并缓存到浏览器本地；若想改写 data.js，请克隆仓库后本地运行「启动页面.bat」', false);
       return;
     }
     btnBusy = true;
-    setUpdateUI(true, 2, '正在连接中国体育彩票官网…');
+    setUpdateUI(true, 2, '正在连接数据源…');
     try {
       var res = await fetchAndMerge();
       if (res.empty) { toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），data.js 无需更新', true); return; }
@@ -361,7 +300,7 @@
       var resp = await fetch(SAVE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(res.rows) });
       var j = await resp.json();
       if (!resp.ok || !j.ok) throw new Error(j.error || ('HTTP ' + resp.status));
-      setData(res.rows, { source: 'online', fetchedAt: now });
+      setData(res.rows, { source: 'online', sourceName: res.sourceName || '在线数据', fetchedAt: now });
       writeCache(res.rows, now);
       toast('✅ 新增 ' + res.added + ' 期并写入 data.js：已更新至第 ' + res.rows[0][0] + ' 期，共 ' + res.rows.length + ' 期', true);
     } catch (e) {
@@ -384,14 +323,18 @@
 
   function updateChip() {
     var m = state.meta, rows = state.rows;
-    var srcName = m.source === 'online' ? '官网实时' : m.source === 'repo' ? '仓库同步' :
-      m.source === 'cache' ? '本地缓存' : '内置数据';
+    var srcName = m.source === 'online' ? (m.sourceName || '官网实时') :
+      m.source === 'repo' ? '仓库同步' : m.source === 'cache' ? '本地缓存' : '内置数据';
+    var shortName = m.source === 'online'
+      ? (/中彩/.test(m.sourceName || '') ? '中彩网' : '官网实时')
+      : (m.source === 'repo' ? '仓库同步' : m.source === 'cache' ? '本地缓存' : '内置数据');
     var chip = $('dataChip');
-    chip.textContent = srcName + ' · ' + rows.length + ' 期';
+    chip.textContent = shortName + ' · ' + rows.length + ' 期';
     chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo') ? 'online' : '');
     chip.title = '数据来源：' + srcName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
-      (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史');
+      (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史') +
+      '。点击查看数据诊所';
   }
 
   // 按钮提示随环境变化：Pages 上必须让用户知道「在线更新」是真的去官网取实时数据
@@ -399,8 +342,8 @@
     var btn = $('btnUpdate');
     if (!btn) return;
     btn.title = IS_LOCAL
-      ? '经本地服务器代理从中国体育彩票官网增量拉取最新开奖'
-      : '直连中国体育彩票官网增量拉取最新开奖（失败时自动改用仓库已同步的数据）';
+      ? '经本地服务器代理，按「体彩官网 → 中彩网」顺序自动降级增量拉取最新开奖'
+      : '按「体彩官网 → 中彩网」顺序自动降级增量拉取；失败时改用仓库已同步数据';
   }
 
   // ---------- 数据 / 统计范围 ----------
@@ -466,17 +409,20 @@
     if (countdownTimer) clearInterval(countdownTimer);
     if (!next) return;
     function tick() {
-      var el = $('countdown'), sub = $('countdownSub');
-      if (!el) return;
+      var el = $('countdown'), sub = $('countdownSub'), heroEl = $('heroCountdown');
       var diff = next.time.getTime() - Date.now();
+      var text, subText;
       if (diff <= 0) {
-        el.textContent = '开奖进行中…';
-        sub.textContent = '开奖时间：' + next.label + ' 21:25';
-        return;
+        text = '开奖进行中…';
+        subText = '开奖时间：' + next.label + ' 21:25';
+      } else {
+        var sec = Math.floor(diff / 1000);
+        text = Math.floor(sec / 86400) + ' 天 ' + pad2(Math.floor(sec % 86400 / 3600)) + ':' + pad2(Math.floor(sec % 3600 / 60)) + ':' + pad2(sec % 60);
+        subText = '开奖时间：' + next.label + ' 21:25（21:00 停售）';
       }
-      var sec = Math.floor(diff / 1000);
-      el.textContent = Math.floor(sec / 86400) + ' 天 ' + pad2(Math.floor(sec % 86400 / 3600)) + ':' + pad2(Math.floor(sec % 3600 / 60)) + ':' + pad2(sec % 60);
-      sub.textContent = '开奖时间：' + next.label + ' 21:25（21:00 停售）';
+      if (el) el.textContent = text;
+      if (sub) sub.textContent = subText;
+      if (heroEl) heroEl.textContent = text;
     }
     tick();
     countdownTimer = setInterval(tick, 1000);
@@ -521,10 +467,48 @@
     return html;
   }
 
+  function currentSourceLabel() {
+    var m = state.meta || {};
+    if (m.source === 'online') return m.sourceName || '在线实时';
+    if (m.source === 'repo') return '仓库同步';
+    if (m.source === 'cache') return '本地缓存';
+    return (window.DATA_META && window.DATA_META.sourceName) || '内置数据';
+  }
+
+  function buildHero() {
+    var last = SAll.lastDraw;
+    var prev = SAll.chrono[SAll.chrono.length - 2];
+    var repeat = prev ? last[2].filter(function (n) { return prev[2].indexOf(n) >= 0; }) : [];
+    var prize1 = null;
+    (last[6] || []).forEach(function (p) { if (p[0] === '一等奖') prize1 = p; });
+    var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
+    var fb = last[2].map(function (n) { return ball(n, 'f', false, numStatTitle('f', n)); }).join('');
+    var bb = last[3].map(function (n) { return ball(n, 'b', false, numStatTitle('b', n)); }).join('');
+    $('heroLatest').innerHTML =
+      '<div class="hl-top"><span class="hl-kicker">Latest Draw</span><span class="hl-issue">第 ' + last[0] + ' 期</span></div>' +
+      '<div class="hl-balls">' + fb + '<span class="hl-divider"></span>' + bb + '</div>' +
+      '<div class="hl-date">' + last[1] + ' · ' + Shared.weekdayName(last[1]) + ' · ' + (repeat.length ? '重号 ' + repeat.length + ' 个' : '无重号') + '</div>' +
+      '<div class="hl-grid">' +
+        '<div><span>奖池滚存</span><b>' + (pool ? (pool / 1e8).toFixed(2) + '<small>亿</small>' : '—') + '</b></div>' +
+        '<div><span>本期销量</span><b>' + (sales ? (sales / 1e8).toFixed(2) + '<small>亿</small>' : '—') + '</b></div>' +
+        '<div><span>一等奖</span><b>' + (prize1 ? fmtNum(prize1[1]) + '<small>注</small>' : '—') + '</b></div>' +
+      '</div>' +
+      '<div class="hl-foot"><span>距下一期开奖</span><b id="heroCountdown">计算中…</b></div>';
+
+    var years = ((new Date(last[1]) - new Date(SAll.firstDraw[1])) / (365.25 * 24 * 3600 * 1000)).toFixed(1);
+    $('heroStats').innerHTML =
+      '<div><dt>覆盖期数</dt><dd>' + SAll.n + '<small>期</small></dd></div>' +
+      '<div><dt>时间跨度</dt><dd>' + years + '<small>年</small></dd></div>' +
+      '<div><dt>最新开奖</dt><dd style="font-size:15px;">' + last[1] + '</dd></div>' +
+      '<div><dt>数据源</dt><dd style="font-size:14px;">' + esc(currentSourceLabel()) + '</dd></div>';
+    var next = Shared.nextDrawInfo();
+    startCountdown(next);
+  }
+
   function buildLatest() {
     var last = SAll.lastDraw;
-    $('heroSub').textContent = '数据范围：第 ' + SAll.firstDraw[0] + ' 期（' + SAll.firstDraw[1] + '）~ 第 ' + last[0] + ' 期（' + last[1] +
-      '），共 ' + SAll.n + ' 期 · 数据来源：中国体育彩票官网';
+    $('heroSub').textContent = '覆盖第 ' + SAll.firstDraw[0] + ' 期至第 ' + last[0] + ' 期，共 ' + SAll.n +
+      ' 期开奖。频率、遗漏、回补、共现与回测全部在浏览器本地计算，数据来源可追溯。';
     var fb = last[2].map(function (n) { return ball(n, 'f', false, numStatTitle('f', n)); }).join('');
     var bb = last[3].map(function (n) { return ball(n, 'b', false, numStatTitle('b', n)); }).join('');
     $('latestDraw').innerHTML =
@@ -1486,9 +1470,150 @@
     toast('已导出 ' + rows.length + ' 期数据（含和值 / 跨度 / 返奖率）', true);
   }
 
+  // ---------- 视觉细节：面板序号情绪、滚动进度 ----------
+  function decoratePanelHeads() {
+    var re;
+    try { re = /^([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2B00}-\u{2BFF}]+)\s*/u; }
+    catch (e) { return; }
+    document.querySelectorAll('.panel-head h2').forEach(function (h) {
+      var txt = h.textContent || '';
+      var m = txt.match(re);
+      if (!m || !m[1]) return;
+      var span = document.createElement('span');
+      span.className = 'ph-emoji';
+      span.textContent = m[1];
+      h.textContent = txt.slice(m[0].length);
+      h.insertBefore(span, h.firstChild);
+    });
+  }
+
+  function initScrollProgress() {
+    var bar = $('scrollProgress');
+    if (!bar) return;
+    function onScroll() {
+      var h = document.documentElement;
+      var max = h.scrollHeight - h.clientHeight;
+      bar.style.width = max > 0 ? Math.min(100, h.scrollTop / max * 100) + '%' : '0%';
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    onScroll();
+  }
+
+  // ---------- 数据诊所 ----------
+  function openModal(id) {
+    var m = $(id);
+    if (!m) return;
+    m.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeModal(id) {
+    var m = $(id);
+    if (!m) return;
+    m.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function renderDataSummary() {
+    var m = state.meta || {}, rows = state.rows, last = rows[0];
+    var meta = window.DATA_META || {};
+    var dataTime = m.fetchedAt
+      ? fmtTime(m.fetchedAt)
+      : (meta.generatedAt ? fmtTime(new Date(meta.generatedAt).getTime()) : '随 data.js 发布');
+    $('dmSummary').innerHTML =
+      '<div class="dm-cell"><span>当前数据源</span><b>' + esc(currentSourceLabel()) + '</b></div>' +
+      '<div class="dm-cell"><span>最新一期</span><b>第 ' + esc(last[0]) + ' 期</b></div>' +
+      '<div class="dm-cell"><span>覆盖期数</span><b>' + rows.length + ' 期</b></div>' +
+      '<div class="dm-cell"><span>数据时间</span><b style="font-size:13px">' + esc(dataTime) + '</b></div>';
+  }
+
+  function probeSources() {
+    var box = $('dmSources');
+    if (!Sources) {
+      box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">数据源模块</span><span class="ms">未加载 js/dlt-sources.js</span></div>';
+      return;
+    }
+    box.innerHTML = '<div class="dm-source"><span class="st"></span><span class="nm">正在检测…</span><span class="ms">体彩官网 / 中彩网</span><span class="rt">请稍候</span></div>';
+    Sources.health({ sportteryBase: API_BASE, jsonp: true, timeout: 10000 }).then(function (list) {
+      box.innerHTML = list.map(function (r) {
+        var ok = r.ok;
+        var ms = ok
+          ? '最新 ' + r.latest + ' 期 · 共 ' + r.total + ' 期'
+          : r.error;
+        return '<div class="dm-source"><span class="st ' + (ok ? 'ok' : 'bad') + '"></span><span class="nm">' + esc(r.name) + '</span><span class="ms">' + esc(ms) + '</span><span class="rt">' + r.latency + ' ms</span></div>';
+      }).join('') +
+      '<div class="dm-source"><span class="st ok"></span><span class="nm">GitHub Actions</span><span class="ms">每周一 / 三 / 六 21:45、23:00 自动同步</span><span class="rt">定时</span></div>';
+    }).catch(function (e) {
+      box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">检测失败</span><span class="ms">' + esc(e.message) + '</span></div>';
+    });
+  }
+
+  function openDataModal() {
+    renderDataSummary();
+    openModal('dataModal');
+    probeSources();
+  }
+
+  // ---------- 分享图 ----------
+  function openShare() {
+    if (!window.DltShare) { toast('分享图模块未加载', false); return; }
+    if (!predScores) { toast('请先在预测面板生成一组号码', false); return; }
+    var m = Core.PRED_METHODS[predMethod];
+    var fTop = Core.topN(predScores.sc.sF, FRONT_MAX, 6);
+    var bTop = Core.topN(predScores.sc.sB, BACK_MAX, 3);
+    var tickets = Core.predictMethod(predMethod, predScores.st, 3);
+    var bt = lastBacktest && lastBacktest.byMethod ? lastBacktest.byMethod[predMethod] : null;
+    var data = {
+      nextIssue: String(Number(SAll.lastDraw[0]) + 1).padStart(5, '0'),
+      latestIssue: SAll.lastDraw[0],
+      latestDate: SAll.lastDraw[1],
+      method: m.name,
+      desc: m.desc,
+      front: tickets[0].f,
+      back: tickets[0].b,
+      topF: fTop.map(function (x) { return x.num; }),
+      topB: bTop.map(function (x) { return x.num; }),
+      tickets: tickets.map(function (t) { return { f: t.f, b: t.b }; }),
+      backtest: bt ? {
+        periods: lastBacktest.periods, trials: lastBacktest.trials,
+        winRate: bt.winRate, baseline: lastBacktest.baseline.winRate, avgPrize: bt.avgPrize
+      } : null,
+      total: SAll.n,
+      range: state.range ? ('近 ' + S.n + ' 期') : ('全部 ' + S.n + ' 期'),
+      generatedAt: Date.now()
+    };
+    var canvas = $('shareCanvas');
+    window.DltShare.render(canvas, data);
+    try { $('btnDownloadShare').href = canvas.toDataURL('image/png'); } catch (e) { /* 跨域画布不会发生 */ }
+    openModal('shareModal');
+  }
+
+  function initModals() {
+    document.querySelectorAll('[data-close]').forEach(function (el) {
+      el.addEventListener('click', function () { closeModal(el.getAttribute('data-close')); });
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      document.querySelectorAll('.modal:not([hidden])').forEach(function (m) { closeModal(m.id); });
+    });
+    ['btnDataHealth', 'dataChip'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('click', openDataModal);
+    });
+    if ($('dmHealth')) $('dmHealth').addEventListener('click', probeSources);
+    if ($('dmUpdate')) $('dmUpdate').addEventListener('click', function () { closeModal('dataModal'); doUpdate(); });
+    if ($('btnShare')) $('btnShare').addEventListener('click', openShare);
+    if ($('btnDownloadShare')) {
+      $('btnDownloadShare').addEventListener('click', function (ev) {
+        if (!this.href || this.href.indexOf('data:image') !== 0) { ev.preventDefault(); toast('分享图尚未生成', false); }
+      });
+    }
+  }
+
   // ---------- 渲染总入口 ----------
   function renderAll() {
     buildOverview();
+    buildHero();
     buildLatest();
     buildPoolTrend();
     buildTrendGrids();
@@ -1621,6 +1746,10 @@
         $('searchIssue').focus();
       } else if (ev.key === 'Escape') {
         $('toast').className = 'toast';
+      } else if ((ev.key === 't' || ev.key === 'T') && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      } else if ((ev.key === 'u' || ev.key === 'U') && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        doUpdate();
       }
     });
 
@@ -1691,6 +1820,9 @@
     initTheme();
     Charts.attachHover();
     bindEvents();
+    decoratePanelHeads();
+    initModals();
+    initScrollProgress();
     window.DltCheck.init();
 
     state.range = +recall(RANGE_KEY, 0) || 0;
@@ -1711,18 +1843,16 @@
       if (state.meta.source === 'cache' && state.meta.fetchedAt &&
         Date.now() - state.meta.fetchedAt < 12 * 3600 * 1000 && hasLatestDraw) return;
 
-      var existingSet = {};
-      state.rows.forEach(function (r) { existingSet[r[0]] = true; });
-
-      // 第一步：直连官网（本地模式经本地代理），拿到的是实时最新开奖
-      fetchAllFromApi(existingSet, null, 1).then(function (res) {
-        var list = res.list;
-        if (!list || !list.length) return;
-        toast(list.length >= PAGE_SIZE ? '发现较多新数据（≥' + list.length + ' 期），可一键更新'
-          : '发现 ' + list.length + ' 期新数据（可更新至第 ' + list[0].lotteryDrawNum + ' 期）', null,
+      if (!Sources) return;
+      Sources.update({
+        existingRows: state.rows, maxNewPages: 1, timeout: 8000,
+        sportteryBase: API_BASE, jsonp: true
+      }).then(function (res) {
+        if (res.mode === 'none' || !res.added) return;
+        toast('发现 ' + res.added + ' 期新数据（可更新至第 ' + res.rows[0][0] + ' 期）', null,
           { label: '立即更新', onClick: doUpdate });
       }).catch(function () {
-        // 第二步：官网不可用时，退回对比仓库 data.js，至少能提示 Action 同步来的新数据
+        // 在线数据源不可用时，退回对比仓库 data.js，至少能提示 Action 同步来的新数据
         if (IS_LOCAL) return;
         loadLatestDataJs().then(function (latest) {
           var curLatest = String((state.rows[0] && state.rows[0][0]) || '');

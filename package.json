@@ -1,6 +1,6 @@
 {
   "name": "daletou-analysis",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "大乐透历史开奖数据分析：网页应用 + 独立数据文件（data.js）+ 零依赖本地服务器",
   "main": "server.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "update:full": "node update.js --full",
     "check": "node update.js --check",
     "test": "node --test \"test/*.test.js\"",
-    "lint": "node --check server.js && node --check update.js && node --check sw.js && node --check js/dlt-shared.js && node --check js/dlt-core.js && node --check js/dlt-charts.js && node --check js/dlt-check.js && node --check js/dlt-app.js"
+    "lint": "node --check server.js && node --check update.js && node --check sw.js && node --check js/dlt-shared.js && node --check js/dlt-sources.js && node --check js/dlt-core.js && node --check js/dlt-charts.js && node --check js/dlt-check.js && node --check js/dlt-share.js && node --check js/dlt-app.js"
   },
   "engines": {
     "node": ">=18"

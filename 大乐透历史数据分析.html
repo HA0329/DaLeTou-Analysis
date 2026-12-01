@@ -3,20 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="中国体育彩票超级大乐透历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。数据来自体彩官网，零依赖本地运行。">
-<meta name="theme-color" content="#e23a3a">
-<title>大乐透历史开奖数据分析</title>
+<meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
+<meta name="theme-color" content="#14100d">
+<title>大乐透历史开奖数据分析 · 数据实验室</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e23a3a'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E7%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 
 <header class="topbar">
   <div class="tb-inner">
-    <a class="brand" href="#top">🎱 大乐透分析<span class="brand-sub">历史数据</span></a>
+    <a class="brand" href="#top" aria-label="大乐透数据实验室首页">
+      <img class="brand-logo" src="assets/logo.svg" alt="" width="30" height="30">
+      <span class="brand-text">
+        <span class="brand-name">大乐透数据实验室</span>
+        <span class="brand-sub">DLT DATA STUDIO</span>
+      </span>
+    </a>
     <div class="tb-actions">
-      <span class="data-chip" id="dataChip" title="数据来源与更新时间">数据加载中…</span>
+      <button class="data-chip" id="dataChip" type="button" title="查看数据来源、更新状态与自动同步说明">数据加载中…</button>
       <label class="range-pick" title="所有统计（频率、遗漏、分布、预测等）都按此范围重新计算">
         <span>统计范围</span>
         <select id="globalRange">
@@ -29,15 +35,15 @@
           <option value="50">近 50 期</option>
         </select>
       </label>
-      <button class="btn btn-primary" id="btnUpdate" title="直连中国体育彩票官网增量拉取最新开奖并缓存到浏览器本地">🔄 在线更新</button>
-      <button class="btn btn-primary" id="btnSaveData" title="抓取最新数据并写回同目录 data.js（需通过本地服务器打开）">💾 写入数据文件</button>
-      <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 data.js 内置数据">恢复内置</button>
-      <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题">🌙</button>
+      <button class="btn btn-primary" id="btnUpdate" title="直连中国体育彩票官网（失败自动切换中彩网）增量拉取最新开奖并缓存到浏览器本地">在线更新</button>
+      <button class="btn btn-ghost" id="btnSaveData" title="抓取最新数据并写回同目录 data.js（需通过本地服务器打开）">写入数据</button>
+      <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 data.js 内置数据">内置数据</button>
+      <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题（快捷键 T）" aria-label="切换主题">◐</button>
     </div>
   </div>
   <div class="nav-wrap">
     <nav class="nav" id="mainNav">
-      <a href="#overview" data-sec="overview">概览</a>
+      <a href="#overview" data-sec="overview" class="active">概览</a>
       <a href="#latest" data-sec="latest">最新</a>
       <a href="#check" data-sec="check">中奖查询</a>
       <a href="#rules" data-sec="rules">规则</a>
@@ -69,12 +75,25 @@
 
 <a class="backtop" id="backtop" href="#top" title="回到顶部">↑</a>
 <a class="backbottom" id="backbottom" href="#donate" title="跳到底部">↓</a>
+<div class="scroll-progress" id="scrollProgress"></div>
 <div class="toast" id="toast"></div>
 
 <header class="hero" id="top">
-  <h1>🎱 大乐透历史开奖数据分析</h1>
-  <p id="heroSub">数据加载中…</p>
-  <p class="hero-note">顶部「统计范围」可一键切换全历史 / 近 N 期，所有图表与统计会即时重算；图表悬停查看数值，号码矩阵与走势图点击号码可查看详情；「🔄 在线更新」直连官网增量拉取最新开奖（仅拉缺失期次），「💾 写入数据文件」写回 data.js（需本地服务器）。</p>
+  <span class="hero-watermark" aria-hidden="true">35<span>+</span>12</span>
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="hero-eyebrow"><span class="dot-live"></span> SUPER LOTTO · DATA STUDIO <em>2007 — 2026</em></p>
+      <h1 class="hero-title">大乐透<span>历史开奖数据分析</span></h1>
+      <p class="hero-lead" id="heroSub">数据加载中…</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#latest">查看最新一期</a>
+        <a class="btn btn-line" href="#predict">进入选号实验室</a>
+        <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
+      </div>
+      <dl class="hero-stats" id="heroStats"></dl>
+    </div>
+    <aside class="hero-latest" id="heroLatest" aria-label="最新一期开奖快照"></aside>
+  </div>
 </header>
 
 <main>
@@ -396,6 +415,7 @@
         <button class="btn btn-ghost" data-m="sumrange">和值区间</button>
         <span class="sep"></span>
         <button class="btn btn-ghost" id="btnBacktest" title="用每期之前的历史数据逐期回测各方法命中率与中奖率，对照纯随机基准">📈 历史回测</button>
+        <button class="btn btn-ghost" id="btnShare" title="把当前方法的推荐号码与回测表现生成一张可保存的分享图">分享图</button>
       </div>
       <div class="pred-desc" id="predDesc"></div>
       <div class="chart-grid">
@@ -468,16 +488,63 @@
   </section>
 </main>
 
+
+<!-- ============ 数据诊所 ============ -->
+<div class="modal" id="dataModal" hidden>
+  <div class="modal-backdrop" data-close="dataModal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">DATA HEALTH</p>
+        <h2 id="dmTitle">数据诊所</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="dataModal" aria-label="关闭">×</button>
+    </div>
+    <div class="dm-body">
+      <div class="dm-summary" id="dmSummary"></div>
+      <div class="dm-sources" id="dmSources"></div>
+      <div class="dm-actions">
+        <button class="btn btn-primary" id="dmUpdate" type="button">检测并更新数据</button>
+        <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
+        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
+      </div>
+      <p class="dm-note">自动更新：每周一 / 三 / 六 21:45 与 23:00（北京时间）由 GitHub Actions 拉取。体彩官网会拦截机房 / 海外 IP（HTTP 567），工作流会自动改用中彩网，并在必要时通过无头 Chromium 在页面上下文请求公开接口。页面数据优先读取浏览器缓存，其次读取仓库内置 <code>data.js</code>。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 分享图 ============ -->
+<div class="modal" id="shareModal" hidden>
+  <div class="modal-backdrop" data-close="shareModal"></div>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">SHARE CARD</p>
+        <h2 id="shareTitle">本期研究分享图</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="shareModal" aria-label="关闭">×</button>
+    </div>
+    <div class="share-stage"><canvas id="shareCanvas" width="1080" height="1350"></canvas></div>
+    <div class="share-actions">
+      <button class="btn btn-ghost" type="button" data-close="shareModal">关闭</button>
+      <a class="btn btn-primary" id="btnDownloadShare" download="大乐透·本期研究.png">保存图片</a>
+    </div>
+  </div>
+</div>
+
 <footer>
   <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
-  <p style="margin-top:8px;">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）；「🔄 在线更新」<b>直连体彩官网</b>增量拉取最新开奖并缓存到浏览器本地（官网不可用时自动改用仓库已同步的数据），「💾 写入数据文件」写回 data.js（仅本地服务器模式），「恢复内置」清除缓存。统计引擎、图表、中奖查询分模块位于 <b>js/</b> 目录。</p>
+  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
+  <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
 <script defer src="data.js"></script>
 <script defer src="js/dlt-shared.js"></script>
+<script defer src="js/dlt-sources.js"></script>
 <script defer src="js/dlt-core.js"></script>
 <script defer src="js/dlt-charts.js"></script>
 <script defer src="js/dlt-check.js"></script>
+<script defer src="js/dlt-share.js"></script>
 <script defer src="js/dlt-app.js"></script>
 </body>
 </html>

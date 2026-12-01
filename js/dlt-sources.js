@@ -92,7 +92,10 @@
         headers: opts.headers || { 'Accept': 'application/json, text/javascript, */*; q=0.01' },
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (res) {
-        return res.text().then(function (text) {
+        var body = typeof res.text === 'function'
+          ? res.text()
+          : res.json().then(function (obj) { return JSON.stringify(obj); });
+        return body.then(function (text) {
           if (!res.ok) throw httpError(res, text);
           var trimmed = String(text).trim();
           if (!trimmed) throw new Error('接口返回空内容（可能被 WAF 拦截）');

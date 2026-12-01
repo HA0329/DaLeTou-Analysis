@@ -71,7 +71,7 @@ test('HTML 引用的本地资源都存在', () => {
 
 test('脚本加载顺序满足依赖（data.js → shared → core → charts → check → app）', () => {
   const order = matchAll(html, /<script defer src="([^"]+)"/g);
-  assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-app.js']);
+  assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js']);
   const dataIdx = html.indexOf('src="data.js"');
   const appIdx = html.indexOf('src="js/dlt-app.js"');
   assert.ok(dataIdx > 0 && appIdx > dataIdx);
@@ -83,6 +83,7 @@ test('所有 canvas 都带 chart-tip 提示容器', () => {
   assert.ok(canvases.length >= 20, '应至少注册 20 个图表画布（实际 ' + canvases.length + '）');
   const blocks = html.split(/<canvas/).slice(1);
   blocks.forEach((b, i) => {
+    if (/^\s*id="shareCanvas"/.test(b)) return; // 分享图画布不参与图表悬浮提示
     const head = b.slice(0, b.indexOf('</div>') + 6);
     assert.ok(head.includes('chart-tip'), '第 ' + (i + 1) + ' 个 canvas 缺少 .chart-tip 容器');
   });

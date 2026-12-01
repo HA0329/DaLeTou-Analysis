@@ -30,7 +30,7 @@ function bootPage(opts) {
   // timerScale：把 800ms/1600ms 退避压缩为 80ms/160ms，避免拖慢测试
   const env = createSandbox(Object.assign({ rawData, location: PAGES_LOCATION, realTimers: true, timerScale: 0.1 }, opts));
   vm.createContext(env.sandbox);
-  ['js/dlt-shared.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;
@@ -38,7 +38,7 @@ function bootPage(opts) {
 function text(el) { return (el && el.innerHTML) || ''; }
 // 等待足够多的宏任务轮次，覆盖「重试 → 降级」的完整异步链路
 async function settle() {
-  for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 180; i++) await new Promise((r) => setTimeout(r, 5));
 }
 
 // 构造一期「比 data.js 更新」的数据（期号 +1，保证排序仍在最前）
