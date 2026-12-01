@@ -114,7 +114,10 @@ async function main() {
 
   if (result.mode === 'none') {
     if (asJson) {
-      console.log(JSON.stringify({ ok: true, updated: false, rows: result.rows.length, latest: result.rows[0][0], source: result.source }));
+      console.log(JSON.stringify({
+        ok: true, updated: false, mode: 'none', source: result.source, sourceName: result.sourceName,
+        added: 0, rows: result.rows.length, latest: result.rows[0][0], latestDate: result.rows[0][1]
+      }));
     } else {
       console.log('已是最新（最新 ' + result.rows[0][0] + ' 期，' + result.rows[0][1] + '），无需更新。');
     }

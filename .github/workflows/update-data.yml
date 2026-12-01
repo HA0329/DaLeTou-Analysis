@@ -40,7 +40,7 @@ permissions:
 
 concurrency:
   group: update-lottery-data
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   update:
