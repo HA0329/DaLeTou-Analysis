@@ -1,3 +1,4 @@
+# CI 验证：触发一次数据更新（临时）
 name: Apply release
 on:
   push:
