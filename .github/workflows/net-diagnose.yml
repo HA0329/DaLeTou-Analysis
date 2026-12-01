@@ -13,7 +13,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: node tools/net-diagnose.mjs > diag-result.md 2>&1 || true
+      - run: |
+          echo '## curl 详细诊断' > diag-result.md
+          getent ahosts jc.zhcw.com >> diag-result.md 2>&1 || true
+          curl -v -m 12 'https://jc.zhcw.com/port/client_json.php?transactionType=10001001&lotteryId=281&issueCount=3&type=0&pageNum=1&pageSize=3' -H 'Referer: https://www.zhcw.com/kjxx/dlt/' >> diag-result.md 2>&1 || true
+          node tools/net-diagnose.mjs >> diag-result.md 2>&1 || true
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
