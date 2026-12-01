@@ -149,14 +149,17 @@
     request: function (pageNo, opts) {
       var base = opts.sportteryBase || SPORTTERY_API;
       var url = base + (base.indexOf('?') < 0 ? '?' : '&') + 'gameNo=85&provinceId=0&pageSize=' + (opts.pageSize || PAGE_SIZE) + '&isVerify=1&pageNo=' + pageNo;
+      // 浏览器端只发送 CORS 安全头，避免触发预检（官网对 OPTIONS 的支持并不稳定）；
+      // Node（update.js / CI）才附带 UA / Referer / X-Requested-With 以降低被 WAF 拦截的概率。
+      var headers = { 'Accept': 'application/json, text/javascript, */*; q=0.01' };
+      if (!isBrowser()) {
+        headers['User-Agent'] = USER_AGENT;
+        headers['Referer'] = 'https://static.sporttery.cn/';
+        headers['X-Requested-With'] = 'XMLHttpRequest';
+      }
       return requestJson(url, {
         timeout: opts.timeout, retries: opts.retries,
-        headers: {
-          'User-Agent': USER_AGENT,
-          'Referer': 'https://static.sporttery.cn/',
-          'Accept': 'application/json, text/javascript, */*; q=0.01',
-          'X-Requested-With': 'XMLHttpRequest'
-        }
+        headers: headers
       });
     },
     parse: function (j) {
