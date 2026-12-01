@@ -16,8 +16,6 @@
   var FRONT_MAX = 33, BACK_MAX = 16;          // 红球 01–33、蓝球 01–16
   var FRONT_PICK = 6, BACK_PICK = 1;          // 单注基本投注个数
   var FRONT_MAX_PICK = 20, BACK_MAX_PICK = 16; // 复式投注个数上限（双色球规则）
-  var EIGHT_YI = Infinity;                     // 双色球没有「奖池 ≥8 亿升级固定奖」规则
-  var NEW_RULE_DATE = '2003-02-23';           // 双色球首期开奖日
   var DRAW_WEEKDAYS = [0, 2, 4];               // 开奖日：周日 / 周二 / 周四
   var DRAW_HOUR = 21, DRAW_MINUTE = 15;        // 开奖时间 21:15（20:00 停售）
   var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -33,12 +31,11 @@
     '2+1': 6, '1+1': 6, '0+1': 6
   };
   var PRIZE_BASE = { 3: 3000, 4: 200, 5: 10, 6: 5 };
-  var PRIZE_UP = PRIZE_BASE;
   var PRIZE_NAME = { 1: '一等奖', 2: '二等奖', 3: '三等奖', 4: '四等奖', 5: '五等奖', 6: '六等奖' };
   var PRIZE_COND = { 1: '6+1', 2: '6+0', 3: '5+1', 4: '5+0 / 4+1', 5: '4+0 / 3+1', 6: '2+1 / 1+1 / 0+1' };
 
   function prizeLevelByHit(mF, mB) { return PRIZE_PREFIX[mF + '+' + mB] || 0; }
-  function prizeFixedMoney(level, upgraded) { return level >= 3 ? (upgraded ? PRIZE_UP[level] : PRIZE_BASE[level]) : 0; }
+  function prizeFixedMoney(level) { return level >= 3 ? PRIZE_BASE[level] : 0; }
 
   // ---------- 数字 / 文本格式化 ----------
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
@@ -214,7 +211,8 @@
       sourceName: meta.sourceName || '新浪彩票',
       count: rows.length,
       latest: String(latest[0] || ''),
-      latestDate: String(latest[1] || '')
+      latestDate: String(latest[1] || ''),
+      detailFrom: meta.detailFrom || null
     };
     return [
       '// 双色球历史开奖数据（自动生成，请勿手动编辑）',
@@ -278,9 +276,9 @@
     FRONT_MAX: FRONT_MAX, BACK_MAX: BACK_MAX,
     FRONT_PICK: FRONT_PICK, BACK_PICK: BACK_PICK,
     FRONT_MAX_PICK: FRONT_MAX_PICK, BACK_MAX_PICK: BACK_MAX_PICK,
-    EIGHT_YI: EIGHT_YI, DRAW_WEEKDAYS: DRAW_WEEKDAYS, WEEKDAYS: WEEKDAYS, NEW_RULE_DATE: NEW_RULE_DATE,
+    DRAW_WEEKDAYS: DRAW_WEEKDAYS, WEEKDAYS: WEEKDAYS,
     DRAW_HOUR: DRAW_HOUR, DRAW_MINUTE: DRAW_MINUTE,
-    PRIZE_PREFIX: PRIZE_PREFIX, PRIZE_BASE: PRIZE_BASE, PRIZE_UP: PRIZE_UP,
+    PRIZE_PREFIX: PRIZE_PREFIX, PRIZE_BASE: PRIZE_BASE,
     PRIZE_NAME: PRIZE_NAME, PRIZE_COND: PRIZE_COND,
     prizeLevelByHit: prizeLevelByHit, prizeFixedMoney: prizeFixedMoney,
     pad2: pad2, esc: esc,

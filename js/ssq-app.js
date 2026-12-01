@@ -1361,7 +1361,7 @@
     var last = state.rows[0] || [];
     box.innerHTML =
       '<div class="dm-source"><span class="st ok"></span><span class="nm">新浪彩票</span><span class="ms">最新 ' + esc(last[0]) + ' 期 · 共 ' + state.rows.length + ' 期</span><span class="rt">数据源</span></div>' +
-      '<div class="dm-source"><span class="st ok"></span><span class="nm">GitHub Actions</span><span class="ms">周二 / 周四 / 周日 22:00 自动同步</span><span class="rt">定时</span></div>';
+      '<div class="dm-source"><span class="st ok"></span><span class="nm">GitHub Actions</span><span class="ms">周二 / 周四 / 周日 21:45 起（23:00 兜底）</span><span class="rt">定时</span></div>';
   }
 
   function openDataModal() {

@@ -1,6 +1,6 @@
 {
   "name": "daletou-analysis",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "大乐透 / 双色球历史开奖数据分析：双彩种一键切换、网页应用 + 独立数据文件 + 零依赖本地服务器",
   "main": "server.js",
   "scripts": {

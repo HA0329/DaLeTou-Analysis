@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
 <meta name="theme-color" content="#9d0a22">
 <title>大乐透历史开奖数据分析</title>
@@ -11,6 +12,8 @@
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+
+<noscript><div class="noscript">本页面需要启用 JavaScript 才能计算统计指标、绘制图表和判定中奖。</div></noscript>
 
 <header class="topbar">
   <div class="tb-inner">
@@ -22,7 +25,7 @@
       </span>
     </a>
     <div class="game-switch" role="tablist" aria-label="彩种切换">
-      <a href="大乐透历史数据分析.html" role="tab" aria-selected="true" class="active">大乐透</a>
+      <a href="大乐透历史数据分析.html" role="tab" aria-selected="true" aria-current="page" class="active">大乐透</a>
       <a href="双色球历史数据分析.html" role="tab" aria-selected="false">双色球</a>
     </div>
     <div class="tb-actions">
@@ -46,7 +49,7 @@
     </div>
   </div>
   <div class="nav-wrap">
-    <nav class="nav" id="mainNav">
+    <nav class="nav" id="mainNav" aria-label="页面分区">
       <a href="#overview" data-sec="overview" class="active">概览</a>
       <a href="#latest" data-sec="latest">最新</a>
       <a href="#check" data-sec="check">中奖查询</a>

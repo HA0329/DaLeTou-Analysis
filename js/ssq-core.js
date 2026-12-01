@@ -615,7 +615,7 @@
     var hf = countMatch(pick.f, target[2]);
     var hb = countMatch(pick.b, target[3]);
     var lv = Shared.prizeLevelByHit(hf, hb);
-    return { hf: hf, hb: hb, level: lv, money: Shared.prizeFixedMoney(lv, false) };
+    return { hf: hf, hb: hb, level: lv, money: Shared.prizeFixedMoney(lv) };
   }
 
   function zScore(p, p0, n) {
@@ -695,7 +695,7 @@
         var prob = ways / totalWays;
         var lv = Shared.prizeLevelByHit(f, b);
         if (lv) baseWin += prob;
-        basePrize += prob * Shared.prizeFixedMoney(lv, false);
+        basePrize += prob * Shared.prizeFixedMoney(lv);
       }
     }
 

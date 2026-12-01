@@ -1,11 +1,11 @@
 /*
  * Service Worker —— 离线可用（网络优先，失败时回退缓存）
  *
- * 策略说明：本项目的核心数据 data.js 会随开奖持续更新，因此所有请求都走
+ * 策略说明：本项目的核心数据 data.js / ssq-data.js 会随开奖持续更新，因此所有请求都走
  * 「网络优先」：联网时永远拿最新版本，断网 / 官网不可用时用缓存兜底。
  * 不使用 cache-first，避免用户看到过期数据。
  */
-const CACHE = 'dlt-cache-v1.7.0';
+const CACHE = 'dlt-cache-v1.7.1';
 const ASSETS = [
   './',
   './大乐透历史数据分析.html',
@@ -27,7 +27,8 @@ const ASSETS = [
   './assets/favicon.svg',
   './data.js',
   './ssq-data.js',
-  './manifest.webmanifest'
+  './manifest.webmanifest',
+  './manifest-ssq.webmanifest'
 ];
 
 self.addEventListener('install', (ev) => {
@@ -62,6 +63,14 @@ self.addEventListener('fetch', (ev) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('./大乐透历史数据分析.html')))
+      .catch(() => caches.match(req).then((hit) => {
+        if (hit) return hit;
+        let pathname = url.pathname;
+        try { pathname = decodeURIComponent(pathname); } catch (e) { /* 保持原路径 */ }
+        const fallback = pathname.indexOf('双色球') >= 0
+          ? './双色球历史数据分析.html'
+          : './大乐透历史数据分析.html';
+        return caches.match(fallback);
+      }))
   );
 });

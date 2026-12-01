@@ -86,3 +86,28 @@ test('ssq-data.js 存在且能被解析校验', () => {
   assert.equal(rows[0][2].length, 6);
   assert.equal(rows[0][3].length, 1);
 });
+
+test('SSQ 使用独立 PWA manifest', () => {
+  assert.match(html, /<link rel="manifest" href="manifest-ssq\.webmanifest">/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest-ssq.webmanifest'), 'utf8'));
+  assert.match(manifest.start_url, /双色球历史数据分析\.html$/);
+  assert.equal(manifest.theme_color, '#9d0a22');
+});
+
+test('SSQ 数据诊所链接与自动同步时间正确', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'js/ssq-app.js'), 'utf8');
+  const modal = html.slice(html.indexOf('id="dataModal"'), html.indexOf('id="shareModal"'));
+  assert.match(modal, /actions\/workflows\/update-ssq-data\.yml/);
+  assert.doesNotMatch(modal, /update-data\.yml/);
+  assert.match(modal, /21:45/);
+  assert.doesNotMatch(modal, /22:00/);
+  assert.match(app, /21:45/);
+  assert.doesNotMatch(app, /22:00/);
+});
+
+test('SSQ Service Worker 缓存清单包含双色球 manifest', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.match(sw, /manifest-ssq\.webmanifest/);
+  assert.match(sw, /双色球历史数据分析\.html/);
+  assert.match(sw, /dlt-cache-v1\.7\.1/);
+});

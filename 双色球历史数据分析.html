@@ -3,13 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="description" content="双色球全量历史开奖数据分析：红球走势、遗漏、跨度、重号、共现热力图、奖池与返奖率、中奖查询与历史回测。零依赖静态运行。">
 <meta name="theme-color" content="#9d0a22">
 <title>双色球历史开奖数据分析</title>
+<link rel="manifest" href="manifest-ssq.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+
+<noscript><div class="noscript">本页面需要启用 JavaScript 才能计算统计指标、绘制图表和判定中奖。</div></noscript>
 
 <header class="topbar">
   <div class="tb-inner">
@@ -22,7 +26,7 @@
     </a>
     <div class="game-switch" role="tablist" aria-label="彩种切换">
       <a href="大乐透历史数据分析.html" role="tab" aria-selected="false">大乐透</a>
-      <a href="双色球历史数据分析.html" role="tab" aria-selected="true" class="active">双色球</a>
+      <a href="双色球历史数据分析.html" role="tab" aria-selected="true" aria-current="page" class="active">双色球</a>
     </div>
     <div class="tb-actions">
       <button class="data-chip" id="dataChip" type="button" title="查看数据来源、更新状态与自动同步说明">数据加载中…</button>
@@ -44,7 +48,7 @@
     </div>
   </div>
   <div class="nav-wrap">
-    <nav class="nav" id="mainNav">
+    <nav class="nav" id="mainNav" aria-label="页面分区">
       <a href="#overview" data-sec="overview" class="active">概览</a>
       <a href="#latest" data-sec="latest">最新</a>
       <a href="#check" data-sec="check">中奖查询</a>
@@ -484,9 +488,9 @@
       <div class="dm-actions">
         <button class="btn btn-primary" id="dmUpdate" type="button">同步最新数据</button>
         <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
-        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
+        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-ssq-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
       </div>
-      <p class="dm-note">自动更新：每周二 / 四 / 日开奖后由 GitHub Actions 从新浪彩票接口增量抓取，校验后写入 <code>ssq-data.js</code>。页面数据优先读取浏览器缓存，其次读取仓库内置数据。</p>
+      <p class="dm-note">自动更新：每周二 / 四 / 日 21:45 起由 GitHub Actions 从新浪彩票接口增量抓取（23:00 兜底），校验后写入 <code>ssq-data.js</code>。页面数据优先读取浏览器缓存，其次读取仓库内置数据。</p>
     </div>
   </div>
 </div>
@@ -512,8 +516,8 @@
 
 <footer>
   <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
-  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「同步最新」从同源 ssq-data.js 获取 GitHub Actions 生成的最新数据，并缓存到浏览器本地；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
-  <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周二 / 四 / 日开奖后</p>
+  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「同步最新」从同源 ssq-data.js 获取 GitHub Actions 生成的最新数据，并缓存到浏览器本地；「内置数据」清除缓存。统计引擎、图表与中奖判定位于 <b>js/</b> 目录，抓取脚本为 <b>update-ssq.js</b>，零第三方运行时依赖。</p>
+  <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周二 / 四 / 日 21:45（23:00 兜底）</p>
 </footer>
 
 <script defer src="ssq-data.js"></script>

@@ -109,3 +109,18 @@ test('parseNumsInput：合法与非法输入', () => {
   assert.throws(() => Shared.parseNumsInput('1 2 3 4 5 34', 33, 6, 20, '红球'), /1–33/);
   assert.throws(() => Shared.parseNumsInput('1 2 3 4 5 5', 33, 6, 20, '红球'), /重复/);
 });
+
+test('dataFileContent：写出 detailFrom 并保留核心元信息', () => {
+  const text = Shared.dataFileContent(SYNTH, {
+    generatedAt: '2026-12-01T00:00:00.000Z',
+    source: 'sina',
+    sourceName: '新浪彩票',
+    detailFrom: '00001'
+  });
+  const meta = Shared.parseDataMetaText(text);
+  assert.equal(meta.count, 3);
+  assert.equal(meta.latest, '00003');
+  assert.equal(meta.detailFrom, '00001');
+  assert.equal(meta.sourceName, '新浪彩票');
+  assert.equal(Shared.parseDataFileText(text).length, 3);
+});

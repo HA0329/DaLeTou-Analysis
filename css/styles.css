@@ -1,5 +1,5 @@
 /* ==========================================================================
-   大乐透历史开奖数据分析
+   大乐透 / 双色球历史开奖数据分析
    设计语言：白色 / 浅灰底 + 红色通栏页头 + 红蓝品牌色；亮 / 暗双主题全部走 CSS 变量。
    结构约定：不改变既有 class 名，仅升级视觉与新增组件，保证旧交互零回归。
    ========================================================================== */
@@ -8,6 +8,7 @@
   /* 品牌色 */
   --red:#d92b3a; --red-d:#b01f2c; --red-soft:#fdecee;
   --blue:#245a9b; --blue-d:#173f70; --blue-soft:#eaf1fa;
+  /* 兼容旧变量名：--gold 实际使用企业蓝，不再使用金色 */
   --gold:#245a9b; --gold-d:#173f70; --gold-soft:#eef3f9;
   --green:#1f7a52; --green-soft:#e9f5ee;
 
@@ -68,6 +69,7 @@ html[data-theme="dark"]{
 
 /* ---------- 基础 ---------- */
 *{box-sizing:border-box; margin:0; padding:0;}
+.noscript{max-width:1200px; margin:14px auto 0; padding:10px 16px; border:1px solid rgba(217,43,58,.25); border-radius:4px; background:var(--red-soft); color:var(--red-d); font-size:13px;}
 [hidden]{display:none !important;}
 html{scroll-behavior:smooth; -webkit-text-size-adjust:100%;}
 body{
@@ -102,7 +104,7 @@ a{color:var(--blue);}
 .brand{display:inline-flex; align-items:center; gap:10px; font-weight:800; font-size:16px; color:var(--ink); text-decoration:none; white-space:nowrap; letter-spacing:.2px;}
 .brand-logo{width:30px; height:30px; flex:0 0 auto; filter:drop-shadow(0 2px 6px rgba(200,16,46,.28));}
 .brand-text{display:flex; flex-direction:column; line-height:1.15;}
-.brand-name{font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",STSong,serif; font-size:16px; letter-spacing:1px;}
+.brand-name{font-size:16px; letter-spacing:.4px;}
 .brand-sub{font-size:9.5px; color:var(--muted); font-weight:600; letter-spacing:2.2px; margin-left:0; margin-top:2px; text-transform:uppercase;}
 .tb-actions{display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap;}
 .game-switch{
@@ -125,7 +127,7 @@ html[data-theme="dark"] .game-switch a.active{background:#1b2a40; color:#ff8b8b;
   border-radius:999px; background:var(--chip); color:var(--chip-ink); white-space:nowrap;
   cursor:pointer; border:1px solid transparent; transition:border-color .15s, background .15s;
 }
-.data-chip::before{content:''; width:6px; height:6px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 3px rgba(176,131,64,.15);}
+.data-chip::before{content:''; width:6px; height:6px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 3px rgba(36,90,155,.15);}
 .data-chip:hover{border-color:var(--line-strong);}
 .data-chip.cache{background:var(--blue-soft); color:var(--blue);}
 .data-chip.cache::before{background:var(--blue); box-shadow:0 0 0 3px rgba(31,78,140,.12);}
@@ -205,7 +207,7 @@ html[data-theme="dark"] .nav a.active{background:var(--ink); color:#0c0d10;}
 .hero-copy{min-width:0;}
 .hero-eyebrow{
   display:inline-flex; align-items:center; gap:10px; font-size:10.5px; font-weight:700;
-  letter-spacing:3px; color:rgba(246,240,228,.66); text-transform:uppercase;
+  letter-spacing:3px; color:rgba(255,255,255,.66); text-transform:uppercase;
   padding:7px 12px; border:1px solid rgba(255,255,255,.14); border-radius:999px;
   background:rgba(255,255,255,.03);
 }
@@ -213,11 +215,10 @@ html[data-theme="dark"] .nav a.active{background:var(--ink); color:#0c0d10;}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(255,92,85,.16);}50%{box-shadow:0 0 0 7px rgba(255,92,85,0);}}
 .hero-eyebrow em{font-style:normal; color:var(--gold); letter-spacing:1.6px;}
 .hero-title{
-  margin:22px 0 0; font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",STSong,serif;
-  font-weight:700; font-size:clamp(38px,5vw,64px); line-height:1.12; letter-spacing:2px;
+  margin:22px 0 0; font-weight:700; font-size:clamp(38px,5vw,64px); line-height:1.12; letter-spacing:2px;
   text-shadow:0 20px 50px rgba(0,0,0,.35);
 }
-.hero-title span{display:inline-block; margin-top:6px; font-size:.52em; letter-spacing:6px; color:rgba(246,240,228,.72); font-weight:500;}
+.hero-title span{display:inline-block; margin-top:6px; font-size:.52em; letter-spacing:6px; color:rgba(255,255,255,.72); font-weight:500;}
 .hero-lead{margin-top:20px; max-width:520px; font-size:14.5px; line-height:1.85; color:var(--hero-muted);}
 .hero-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:26px;}
 .hero-actions .btn-line{color:var(--hero-ink); border-color:rgba(255,255,255,.24);}
@@ -225,9 +226,9 @@ html[data-theme="dark"] .nav a.active{background:var(--ink); color:#0c0d10;}
 .hero-stats{display:flex; flex-wrap:wrap; gap:0; margin-top:34px; border-top:1px solid rgba(255,255,255,.1); padding-top:18px;}
 .hero-stats div{min-width:110px; padding-right:26px; margin-right:26px; border-right:1px solid rgba(255,255,255,.1);}
 .hero-stats div:last-child{border-right:0; margin-right:0; padding-right:0;}
-.hero-stats dt{font-size:10px; letter-spacing:2px; color:rgba(246,240,228,.46); text-transform:uppercase;}
+.hero-stats dt{font-size:10px; letter-spacing:2px; color:rgba(255,255,255,.46); text-transform:uppercase;}
 .hero-stats dd{margin-top:4px; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--hero-ink);}
-.hero-stats dd small{font-size:11px; font-weight:500; color:rgba(246,240,228,.5); margin-left:3px;}
+.hero-stats dd small{font-size:11px; font-weight:500; color:rgba(255,255,255,.5); margin-left:3px;}
 
 /* 头图卡片：最新一期 */
 .hero-latest{
@@ -247,13 +248,13 @@ html[data-theme="dark"] .nav a.active{background:var(--ink); color:#0c0d10;}
 .hl-divider{width:1px; height:26px; background:rgba(255,255,255,.18); margin:0 4px;}
 .hl-date{font-size:12px; color:var(--hero-muted);}
 .hl-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:20px; padding-top:18px; border-top:1px solid rgba(255,255,255,.1);}
-.hl-grid span{display:block; font-size:10px; letter-spacing:1.4px; color:rgba(246,240,228,.45);}
+.hl-grid span{display:block; font-size:10px; letter-spacing:1.4px; color:rgba(255,255,255,.45);}
 .hl-grid b{display:block; margin-top:3px; font-size:16px; font-weight:700; color:var(--hero-ink); font-variant-numeric:tabular-nums;}
-.hl-grid b small{font-size:10px; font-weight:500; color:rgba(246,240,228,.5); margin-left:2px;}
+.hl-grid b small{font-size:10px; font-weight:500; color:rgba(255,255,255,.5); margin-left:2px;}
 .hl-foot{display:flex; align-items:center; justify-content:space-between; margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.1); font-size:12px; color:var(--hero-muted);}
 .hl-foot b{font-size:14px; color:var(--hero-ink); font-variant-numeric:tabular-nums;}
 .hl-foot .hl-hot{color:var(--gold); font-weight:600;}
-.hero-note{font-size:11.5px; color:rgba(246,240,228,.4); margin-top:14px; line-height:1.7;}
+.hero-note{font-size:11.5px; color:rgba(255,255,255,.4); margin-top:14px; line-height:1.7;}
 .hero-watermark{
   position:absolute; right:-30px; bottom:-70px; z-index:1; pointer-events:none;
   font-family:"SF Mono",ui-monospace,monospace; font-weight:800; font-size:260px; letter-spacing:-18px;
@@ -270,11 +271,10 @@ main{max-width:1240px; margin:0 auto; padding:0 22px; counter-reset:panel;}
 }
 .panel::after{
   content:''; position:absolute; left:26px; right:26px; top:0; height:1px;
-  background:linear-gradient(90deg,transparent,rgba(176,131,64,.35),transparent); pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(36,90,155,.28),transparent); pointer-events:none;
 }
 .panel-head{display:flex; align-items:flex-start; gap:12px;}
 .panel-head h2{
-  font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",STSong,serif;
   font-size:20px; line-height:1.35; color:var(--ink); flex:1; letter-spacing:.4px; font-weight:700;
 }
 .panel-head h2::before{
@@ -569,7 +569,7 @@ tr.rec-open td{background:var(--warm);}
 @keyframes modalIn{from{opacity:0; transform:translateY(14px) scale(.985);} to{opacity:1; transform:none;}}
 .modal-card.wide{width:min(920px,100%);}
 .modal-head{display:flex; align-items:flex-start; gap:12px;}
-.modal-head h2{font-family:"Songti SC","Noto Serif SC",serif; font-size:23px; line-height:1.3; letter-spacing:.5px;}
+.modal-head h2{font-size:23px; line-height:1.3; letter-spacing:.5px;}
 .modal-close{
   margin-left:auto; width:34px; height:34px; border-radius:50%; border:1px solid var(--line);
   background:var(--surface-2); color:var(--muted); font-size:18px; line-height:1; cursor:pointer;
@@ -674,7 +674,7 @@ tr.rec-open td{background:var(--warm);}
 }
 
 /* ==========================================================================
-   企业简约主题覆盖（v1.6）
+   企业简约主题覆盖（v1.7）
    目标：白底、浅灰分区、深蓝头图、红/蓝单一强调色；去掉纸感、金色、衬线标题。
    ========================================================================== */
 h1,h2,h3,h4,h5,h6,.brand-name,.hero-title,.modal-head h2,
