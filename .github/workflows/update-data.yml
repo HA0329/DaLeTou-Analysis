@@ -2,11 +2,15 @@ name: Update Lottery Data
 
 # 定时从公开数据源拉取最新开奖并更新 data.js，为 GitHub Pages 提供持续同步的静态数据。
 #
-# 为什么需要无头浏览器：
+# 为什么默认走新浪：
 #   体彩官网接口对机房 / 海外 IP 会返回 567 拦截页，中彩网接口会直接断开连接，
-#   GitHub Actions runner 因此长期「每次自动更新都失败」。
-#   本工作流先直连（国内网络很快），若被 WAF 拦截则自动用 Playwright + Chromium
-#   打开中彩网页面，在浏览器上下文里请求其公开 JSON 接口（带齐 TLS 指纹与 Cookie）。
+#   GitHub Actions runner 因此长期「每次自动更新都失败」。新浪彩票公开接口
+#   （lottoType=201）在 runner 可直连，列表取期号、逐期详情补奖池 / 销量 / 奖级。
+#   新浪只做增量；全量重建或缺口仍交给官网 / 中彩网 / Playwright 浏览器兜底。
+#
+# 并发组说明：
+#   旧组 update-lottery-data 被历史 queued run 占死，新 run 会一直排队；
+#   2026-12-01 起改用 update-lottery-data-v2，避免再次卡死。
 #
 # 时区换算：GitHub Actions 的 cron 一律按 UTC 解释。
 #   北京时间（UTC+8）周一/周三/周六 21:25 开奖，对应 UTC 同日 13:25。
@@ -32,7 +36,7 @@ on:
       source:
         description: '指定数据源'
         type: choice
-        options: [auto, sporttery, zhcw]
+        options: [auto, sina, sporttery, zhcw]
         default: auto
 
 permissions:
