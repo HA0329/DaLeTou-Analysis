@@ -39,7 +39,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: update-lottery-data
+  group: update-lottery-data-v2
   cancel-in-progress: true
 
 jobs:
