@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download release bundle
-        run: curl -fsSL 'https://aka.doubaocdn.com/s/eRJIsVF9HL' -o /tmp/release.tar.gz && tar xzf /tmp/release.tar.gz -C .
+        run: curl -fsSL 'https://aka.doubaocdn.com/s/mGp5PWM9hB' -o /tmp/release.tar.gz && tar xzf /tmp/release.tar.gz -C .
       - name: Commit and push
         run: |
           set -e
@@ -20,7 +20,7 @@ jobs:
           git rm -f data.js.bak diag-result.md tools/net-diagnose.mjs 2>/dev/null || true
           git add -A
           if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
-          git commit -m "feat: v1.5 多源自动更新修复 + 视觉与交互全面改版"
+          git commit -m "fix: 浏览器端官网请求避免 CORS 预检"
           for i in 1 2 3; do
             if git push; then echo 'pushed'; exit 0; fi
             echo "push failed, retry $i"
