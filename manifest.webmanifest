@@ -7,7 +7,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f6f9",
-  "theme_color": "#0f2744",
+  "theme_color": "#9d0a22",
   "icons": [
     {
       "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23e23a3a'/%3E%3Ctext x='96' y='130' font-size='104' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E7%3C/text%3E%3C/svg%3E",
