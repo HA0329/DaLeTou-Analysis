@@ -1,0 +1,420 @@
+/*
+ * DltSources — 开奖数据源适配层（浏览器 / Node 共用，零依赖）
+ *
+ * 为什么单独抽出这一层：
+ *   1) update.js（命令行 / GitHub Actions）、server.js（本地代理）、页面「在线更新」
+ *      过去各自实现了一套抓取逻辑，数据源一换就要改三处；
+ *   2) 体彩官网接口对机房 IP 会返回 567 拦截页（GitHub Actions runner 必现），
+ *      需要可插拔的备用源与自动降级；
+ *   3) 每次抓取都要做同样的超时、重试、去重、排序与全量校验。
+ *
+ * 数据源：
+ *   - sporttery：中国体育彩票官网 JSON 接口（官方、字段最全，国内网络可用）
+ *   - zhcw：中彩网公开 JSON 接口（字段同样完整，含奖池 / 销量 / 各奖级公告）
+ *   - browser：可选的无头浏览器兜底（仅 Node，需安装 playwright），
+ *              用于 GitHub Actions 等被 WAF 拦截的环境
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dlt-shared.js'));
+  else root.DltSources = factory(root.DltShared);
+})(typeof self !== 'undefined' ? self : this, function (Shared) {
+  'use strict';
+
+  var SPORTTERY_API = 'https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry';
+  var ZHCW_API = 'https://jc.zhcw.com/port/client_json.php';
+  var ZHCW_LOTTERY_ID = 281;          // 中彩网彩种编号：超级大乐透
+  var ZHCW_ISSUE_COUNT = 3000;        // 足够覆盖全部历史（当前约 2958 期）
+  var PAGE_SIZE = 100;
+  var DEFAULT_TIMEOUT = 15000;
+  var USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
+
+  var PRIZE_NAME = { 1: '一等奖', 2: '二等奖', 3: '三等奖', 4: '四等奖', 5: '五等奖', 6: '六等奖', 7: '七等奖', 8: '八等奖', 9: '九等奖' };
+
+  // ---------- 小工具 ----------
+  function toNum(v) {
+    var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  function splitNums(s) {
+    return String(s == null ? '' : s).trim().split(/\s+/).filter(Boolean).map(Number);
+  }
+  function issueKey(v) { return String(v == null ? '' : v).trim(); }
+
+  // ---------- 中彩网记录 → 紧凑行 ----------
+  // 中彩网字段：issue / openTime / frontWinningNum / backWinningNum /
+  //            prizePoolMoney（开奖后滚存）/ saleMoney / winnerDetails[]
+  function zhcwToRow(it) {
+    if (!it) throw new Error('中彩网记录为空');
+    var issue = issueKey(it.issue);
+    if (!/^\d{5}$/.test(issue)) throw new Error('中彩网期号异常：' + it.issue);
+    var front = splitNums(it.frontWinningNum);
+    var back = splitNums(it.backWinningNum);
+    if (front.length !== Shared.FRONT_PICK || back.length !== Shared.BACK_PICK) {
+      throw new Error('第 ' + issue + ' 期开奖号码异常：' + it.frontWinningNum + ' / ' + it.backWinningNum);
+    }
+    var prizes = [];
+    (it.winnerDetails || []).forEach(function (d) {
+      var name = PRIZE_NAME[Number(d && d.awardEtc)];
+      if (!name) return;
+      var base = d.baseBetWinner;
+      if (base && base.awardNum !== '' && base.awardNum != null) {
+        prizes.push([name, toNum(base.awardNum), toNum(base.awardMoney)]);
+      }
+      var add = d.addToBetWinner;
+      if (add && add.awardNum !== '' && add.awardNum != null) {
+        prizes.push([name + '(追加)', toNum(add.awardNum), toNum(add.awardMoney)]);
+      }
+    });
+    return [issue, String(it.openTime || '').slice(0, 10), front, back, toNum(it.prizePoolMoney), toNum(it.saleMoney), prizes];
+  }
+
+  // ---------- HTTP ----------
+  function isBrowser() { return typeof window !== 'undefined' && typeof document !== 'undefined'; }
+
+  function httpError(res, body) {
+    var snippet = String(body || '').replace(/\s+/g, ' ').slice(0, 80);
+    if (res.status === 567 || /安全策略|访问已被限制|Access Restricted/i.test(snippet)) {
+      return new Error('被官网 WAF 拦截（HTTP ' + res.status + '），该网络环境无法直连');
+    }
+    return new Error('HTTP ' + res.status + (snippet ? '：' + snippet : ''));
+  }
+
+  async function requestJson(url, opts) {
+    opts = opts || {};
+    var timeout = opts.timeout || DEFAULT_TIMEOUT;
+    var retries = opts.retries == null ? 2 : opts.retries;
+    var lastErr = null;
+
+    function once() {
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeout) : null;
+      return fetch(url, {
+        headers: opts.headers || { 'Accept': 'application/json, text/javascript, */*; q=0.01' },
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        return res.text().then(function (text) {
+          if (!res.ok) throw httpError(res, text);
+          var trimmed = String(text).trim();
+          if (!trimmed) throw new Error('接口返回空内容（可能被 WAF 拦截）');
+          if (trimmed.charAt(0) === '<') throw new Error('接口返回 HTML（被 WAF 拦截，HTTP ' + res.status + '）');
+          try { return JSON.parse(trimmed); }
+          catch (e) { throw new Error('接口返回的不是合法 JSON'); }
+        });
+      }).finally(function () { if (timer) clearTimeout(timer); });
+    }
+
+    for (var attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await once();
+      } catch (e) {
+        lastErr = e;
+        if (attempt < retries) await new Promise(function (r) { setTimeout(r, 700 * (attempt + 1)); });
+      }
+    }
+    throw lastErr;
+  }
+
+  // JSONP：浏览器跨域读取中彩网接口（该接口支持 callback 参数）
+  function requestJsonp(url, timeout) {
+    return new Promise(function (resolve, reject) {
+      var cb = '__dlt_jsonp_' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+      var script = document.createElement('script');
+      var done = false;
+      var timer = setTimeout(function () { cleanup(); reject(new Error('JSONP 请求超时')); }, timeout || 20000);
+      function cleanup() {
+        done = true;
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[cb] = function (data) { if (done) return; cleanup(); resolve(data); };
+      script.onerror = function () { if (done) return; cleanup(); reject(new Error('JSONP 请求失败（可能被 WAF 拦截）')); };
+      script.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'callback=' + cb;
+      document.head.appendChild(script);
+    });
+  }
+
+  // ---------- 数据源适配器 ----------
+  var SPORTTERY = {
+    id: 'sporttery',
+    name: '中国体育彩票官网',
+    note: '官方接口，字段最全；机房 / 海外 IP 可能被 WAF 拦截',
+    pageSize: PAGE_SIZE,
+    url: function (pageNo, pageSize) {
+      return SPORTTERY_API + '?gameNo=85&provinceId=0&pageSize=' + pageSize + '&isVerify=1&pageNo=' + pageNo;
+    },
+    request: function (pageNo, opts) {
+      var base = opts.sportteryBase || SPORTTERY_API;
+      var url = base + (base.indexOf('?') < 0 ? '?' : '&') + 'gameNo=85&provinceId=0&pageSize=' + (opts.pageSize || PAGE_SIZE) + '&isVerify=1&pageNo=' + pageNo;
+      return requestJson(url, {
+        timeout: opts.timeout, retries: opts.retries,
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Referer': 'https://static.sporttery.cn/',
+          'Accept': 'application/json, text/javascript, */*; q=0.01',
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      });
+    },
+    parse: function (j) {
+      if (!j || j.success === false || !j.value || !Array.isArray(j.value.list)) throw new Error('官网接口返回格式异常');
+      return { list: j.value.list, total: Number(j.value.total) || j.value.list.length };
+    },
+    toRow: function (it) { return Shared.toRow(it); }
+  };
+
+  var ZHCW = {
+    id: 'zhcw',
+    name: '中彩网开奖数据',
+    note: '公开接口，含奖池 / 销量 / 完整奖级公告；与官网数据一致',
+    pageSize: PAGE_SIZE,
+    url: function (pageNo, pageSize) {
+      return ZHCW_API + '?transactionType=10001001&lotteryId=' + ZHCW_LOTTERY_ID + '&issueCount=' + ZHCW_ISSUE_COUNT +
+        '&type=0&pageNum=' + pageNo + '&pageSize=' + pageSize + '&tt=' + Math.random();
+    },
+    request: function (pageNo, opts) {
+      var url = this.url(pageNo, opts.pageSize || PAGE_SIZE);
+      if (opts.jsonp) return requestJsonp(url, opts.timeout || 20000);
+      return requestJson(url, {
+        timeout: opts.timeout, retries: opts.retries,
+        headers: { 'User-Agent': USER_AGENT, 'Referer': 'https://www.zhcw.com/kjxx/dlt/', 'Accept': 'application/json, */*' }
+      });
+    },
+    parse: function (j) {
+      if (!j || !Array.isArray(j.data)) throw new Error(j && j.message ? j.message : '中彩网接口返回格式异常');
+      return { list: j.data, total: Number(j.total) || j.data.length };
+    },
+    toRow: zhcwToRow
+  };
+
+  var ADAPTERS = { sporttery: SPORTTERY, zhcw: ZHCW };
+  var SOURCE_ORDER = ['sporttery', 'zhcw'];
+
+  // ---------- 抓取 ----------
+  function fetchPage(adapter, pageNo, opts) {
+    return adapter.request(pageNo, opts).then(function (j) { return adapter.parse(j); });
+  }
+
+  function fetchAll(adapter, opts) {
+    var all = [], page = 1, total = null;
+    function step() {
+      return fetchPage(adapter, page, opts).then(function (res) {
+        if (total === null) total = res.total;
+        all = all.concat(res.list);
+        if (opts.onProgress) opts.onProgress(all.length, total, adapter.id);
+        if (res.list.length < (opts.pageSize || adapter.pageSize) || all.length >= total) {
+          return { list: all, total: total };
+        }
+        page++;
+        return new Promise(function (r) { setTimeout(r, 120); }).then(step);
+      });
+    }
+    return step();
+  }
+
+  function fetchNew(adapter, existingSet, opts) {
+    var all = [], page = 1, total = null, stopped = false;
+    var maxPages = opts.maxNewPages || 5;
+    function step() {
+      return fetchPage(adapter, page, opts).then(function (res) {
+        if (total === null) total = res.total;
+        for (var i = 0; i < res.list.length; i++) {
+          var it = res.list[i];
+          var key = adapter.id === 'zhcw' ? issueKey(it.issue) : issueKey(it.lotteryDrawNum);
+          if (existingSet[key]) { stopped = true; break; }
+          all.push(it);
+        }
+        if (opts.onProgress) opts.onProgress(all.length, total, adapter.id);
+        if (stopped || page >= maxPages) return { list: all, total: total, stopped: stopped };
+        if (res.list.length < (opts.pageSize || adapter.pageSize)) return { list: all, total: total, stopped: false };
+        page++;
+        return new Promise(function (r) { setTimeout(r, 120); }).then(step);
+      });
+    }
+    return step();
+  }
+
+  function dedupe(list, adapter) {
+    var seen = Object.create(null), out = [];
+    list.forEach(function (it) {
+      var key = adapter.id === 'zhcw' ? issueKey(it.issue) : issueKey(it.lotteryDrawNum);
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push(it);
+    });
+    return out;
+  }
+
+  function sortRows(rows) {
+    return rows.slice().sort(function (a, b) {
+      return String(b[0]) < String(a[0]) ? -1 : String(b[0]) > String(a[0]) ? 1 : 0;
+    });
+  }
+
+  function buildResult(adapter, list, existing, opts, mode, total) {
+    var deduped = dedupe(list, adapter);
+    var rows = deduped.map(adapter.toRow);
+    rows = mode === 'full' ? rows : Shared.mergeRows(rows, existing);
+    rows = sortRows(rows);
+    Shared.assertRows(rows, { min: 100 });
+    return {
+      rows: rows,
+      added: Math.max(0, rows.length - existing.length),
+      source: adapter.id,
+      sourceName: adapter.name,
+      mode: mode,
+      total: total == null ? rows.length : total
+    };
+  }
+
+  // 浏览器兜底：用无头 Chromium 打开中彩网，在页面上下文里请求接口
+  function fetchZhcxBrowser(opts) {
+    if (isBrowser()) return Promise.reject(new Error('浏览器环境不支持无头浏览器兜底'));
+    var mod;
+    try { mod = require('../tools/zhcw-browser-fetch.js'); }
+    catch (e) { return Promise.reject(new Error('未找到浏览器抓取模块：' + e.message)); }
+    return mod.fetchZhcx({ pages: opts.browserPages || 0 }).then(function (r) {
+      if (!r || !Array.isArray(r.rows) || !r.rows.length) throw new Error('浏览器抓取未返回数据');
+      return { list: r.rows, total: r.total || r.rows.length };
+    });
+  }
+
+  /**
+   * 更新数据：按顺序尝试各数据源，返回 { rows, added, source, sourceName, mode, total }
+   * @param {object} opts
+   *   existingRows: 现有数据（最新在前）
+   *   sources: 数据源顺序，默认 ['sporttery','zhcw']
+   *   full: 是否强制全量重建
+   *   maxNewPages: 增量最多翻页数（默认 5）
+   *   onProgress: (done,total,sourceId) => void
+   *   onSourceError: (id, error) => void
+   *   allowBrowser: 是否允许无头浏览器兜底
+   *   browserPages: 浏览器兜底抓取页数（0 = 全部）
+   *   sportteryBase: 体彩接口地址（本地服务器代理时可覆盖）
+   *   jsonp: 中彩网是否走 JSONP（浏览器跨域时使用）
+   */
+  function update(opts) {
+    opts = opts || {};
+    var existing = Array.isArray(opts.existingRows) ? opts.existingRows : [];
+    var order = (opts.sources && opts.sources.length ? opts.sources : SOURCE_ORDER).filter(function (id) { return ADAPTERS[id]; });
+    var errors = [];
+    if (opts.forceBrowser) {
+      if (!opts.allowBrowser) return Promise.reject(new Error('forceBrowser 需要同时开启 allowBrowser'));
+      return fetchZhcxBrowser({ browserPages: opts.browserPages || (opts.full ? 0 : 3) })
+        .then(function (res) { return buildResult(ZHCW, res.list, existing, opts, opts.full || !existing.length ? 'full' : 'incremental', res.total); });
+    }
+
+    function tryOne(index) {
+      if (index >= order.length) {
+        if (opts.allowBrowser) return tryBrowser();
+        return Promise.reject(aggregate(errors));
+      }
+      var adapter = ADAPTERS[order[index]];
+      var ctx = {
+        pageSize: opts.pageSize || adapter.pageSize,
+        timeout: opts.timeout || (index === 0 ? 12000 : 15000),
+        retries: opts.retries == null ? 1 : opts.retries,
+        maxNewPages: opts.maxNewPages || 5,
+        sportteryBase: opts.sportteryBase,
+        jsonp: opts.jsonp,
+        onProgress: opts.onProgress
+      };
+
+      // 先探测一张，快速跳过不可用源
+      return fetchPage(adapter, 1, { pageSize: 2, timeout: ctx.timeout, retries: 0, sportteryBase: ctx.sportteryBase, jsonp: ctx.jsonp })
+        .then(function (probe) {
+          var existingSet = Object.create(null);
+          var latest = issueKey(adapter.id === 'zhcw' ? probe.list[0].issue : probe.list[0].lotteryDrawNum);
+          existing.forEach(function (r) { existingSet[String(r[0])] = true; });
+
+          if (!opts.full && existing.length && existingSet[latest]) {
+            return { rows: existing, added: 0, source: adapter.id, sourceName: adapter.name, mode: 'none', total: probe.total };
+          }
+
+          if (!opts.full && existing.length) {
+            return fetchNew(adapter, existingSet, ctx).then(function (res) {
+              if (!res.list.length) {
+                return { rows: existing, added: 0, source: adapter.id, sourceName: adapter.name, mode: 'none', total: res.total };
+              }
+              // 总期数明显多于「本地 + 去重后的新增」→ 中间缺期，触发全量重建。
+              // 中彩网分页边界会重复返回同一期（total 比唯一期数多几条），因此留 5 期容差。
+              var fresh = dedupe(res.list, adapter);
+              var gap = res.total != null && res.total > existing.length + fresh.length + 5;
+              if (res.stopped && gap) {
+                return fetchAll(adapter, ctx).then(function (all) {
+                  return buildResult(adapter, all.list, existing, opts, 'full', all.total);
+                });
+              }
+              return buildResult(adapter, fresh, existing, opts, 'incremental', res.total);
+            });
+          }
+
+          return fetchAll(adapter, ctx).then(function (all) {
+            return buildResult(adapter, all.list, existing, opts, 'full', all.total);
+          });
+        })
+        .catch(function (e) {
+          errors.push({ id: adapter.id, name: adapter.name, message: e.message });
+          if (opts.onSourceError) { try { opts.onSourceError(adapter.id, e); } catch (e2) { /* 忽略回调异常 */ } }
+          return tryOne(index + 1);
+        });
+    }
+
+    function tryBrowser() {
+      if (!errors.some(function (e) { return e.id === 'zhcw'; })) {
+        // 浏览器兜底本质上仍是中彩网数据，前面已成功的话不会走到这里
+      }
+      return fetchZhcxBrowser({ browserPages: opts.browserPages || (opts.full ? 0 : 3) })
+        .then(function (res) {
+          return buildResult(ZHCW, res.list, existing, opts, opts.full || !existing.length ? 'full' : 'incremental', res.total);
+        })
+        .catch(function (e) {
+          errors.push({ id: 'browser', name: '无头浏览器抓取', message: e.message });
+          throw aggregate(errors);
+        });
+    }
+
+    return tryOne(0);
+  }
+
+  function aggregate(errors) {
+    var detail = errors.map(function (e) { return e.name + '：' + e.message; }).join('；');
+    var err = new Error('所有数据源均不可用' + (detail ? '（' + detail + '）' : ''));
+    err.details = errors;
+    return err;
+  }
+
+  // 数据源健康检查（用于「数据诊所」与 CI 日志）
+  function health(opts) {
+    opts = opts || {};
+    var tasks = SOURCE_ORDER.map(function (id) {
+      var adapter = ADAPTERS[id];
+      var t0 = Date.now();
+      return fetchPage(adapter, 1, { pageSize: 2, timeout: opts.timeout || 8000, retries: 0, sportteryBase: opts.sportteryBase, jsonp: opts.jsonp })
+        .then(function (res) {
+          var first = res.list[0];
+          var issue = adapter.id === 'zhcw' ? first.issue : first.lotteryDrawNum;
+          return { id: id, name: adapter.name, ok: true, latency: Date.now() - t0, latest: issue, total: res.total };
+        })
+        .catch(function (e) {
+          return { id: id, name: adapter.name, ok: false, latency: Date.now() - t0, error: e.message };
+        });
+    });
+    return Promise.all(tasks);
+  }
+
+  return {
+    SPORTTERY_API: SPORTTERY_API,
+    ZHCW_API: ZHCW_API,
+    SOURCE_ORDER: SOURCE_ORDER,
+    ADAPTERS: ADAPTERS,
+    update: update,
+    health: health,
+    fetchAll: fetchAll,
+    fetchNew: fetchNew,
+    fetchZhcxBrowser: fetchZhcxBrowser,
+    zhcwToRow: zhcwToRow,
+    dedupe: dedupe,
+    sortRows: sortRows
+  };
+});

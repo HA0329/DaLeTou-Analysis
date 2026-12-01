@@ -239,15 +239,35 @@
   }
 
   // 生成 data.js 文件内容（update.js 与 server.js 共用，保证两处输出完全一致）
-  function dataFileContent(rows) {
+  // meta 可选：{ source, sourceName, generatedAt }，写入 DATA_META 供页面展示数据来源与生成时间。
+  function dataFileContent(rows, meta) {
+    meta = meta || {};
+    var latest = rows[0] || [];
+    var metaObj = {
+      version: 3,
+      generatedAt: meta.generatedAt || new Date().toISOString(),
+      source: meta.source || 'sporttery',
+      sourceName: meta.sourceName || '中国体育彩票官网',
+      count: rows.length,
+      latest: String(latest[0] || ''),
+      latestDate: String(latest[1] || '')
+    };
     return [
       '// 大乐透历史开奖数据（自动生成，请勿手动编辑）',
-      '// 数据来源：中国体育彩票官网 webapi.sporttery.cn',
-      '// 数据格式 v2：每期为 [期号, 开奖日期, 前区[5], 后区[2], 奖池, 销量, 开奖公告[[奖级,注数,单注奖金],...]]',
-      '// 最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '），共 ' + rows.length + ' 期',
+      '// 数据来源：' + metaObj.sourceName + '；格式 v3：RAW_DATA + DATA_META',
+      '// 每期为 [期号, 开奖日期, 前区[5], 后区[2], 奖池, 销量, 开奖公告[[奖级,注数,单注奖金],...]]',
+      '// 最新一期：第 ' + latest[0] + ' 期（' + latest[1] + '），共 ' + rows.length + ' 期',
       'var RAW_DATA = ' + JSON.stringify(rows) + ';',
+      'var DATA_META = ' + JSON.stringify(metaObj) + ';',
       ''
     ].join('\n');
+  }
+
+  // 从 data.js 文本中取出 DATA_META（旧文件没有该变量时返回 null）
+  function parseDataMetaText(content) {
+    var m = String(content).match(/var DATA_META = (\{[\s\S]*?\});/);
+    if (!m) return null;
+    try { return JSON.parse(m[1]); } catch (e) { return null; }
   }
 
   // 从 data.js 文本中取出 RAW_DATA 数组（括号匹配定位，不依赖分号/换行）
@@ -308,7 +328,7 @@
     isDrawDay: isDrawDay, nextDrawInfo: nextDrawInfo, prevDrawInfo: prevDrawInfo,
     mulberry32: mulberry32, sampleUniform: sampleUniform, sampleWeighted: sampleWeighted, comb: comb,
     toRow: toRow, assertRows: assertRows, mergeRows: mergeRows,
-    dataFileContent: dataFileContent, parseDataFileText: parseDataFileText,
+    dataFileContent: dataFileContent, parseDataFileText: parseDataFileText, parseDataMetaText: parseDataMetaText,
     parseNumsInput: parseNumsInput, buildCsv: buildCsv
   };
 });

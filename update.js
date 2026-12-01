@@ -2,98 +2,48 @@
  * 大乐透历史数据分析 —— 数据更新脚本（命令行入口）
  *
  * 用法：
- *   node update.js            增量更新（仅抓取缺失的新期次）
- *   node update.js --full     强制全量重建（从官网抓取全部历史）
- *   node update.js --check    只检查是否有新数据，不写入
+ *   node update.js                 自动选源增量更新（仅拉取缺失的新期次）
+ *   node update.js --full          强制全量重建（从官网抓取全部历史）
+ *   node update.js --check         只检查是否有新数据，不写入
+ *   node update.js --source=zhcw   指定数据源（sporttery / zhcw）
+ *   node update.js --browser       直连失败时启用无头浏览器兜底（CI 用）
  *
- * 作用：从中国体育彩票官网抓取最新开奖 → 校验 → 合并写入同目录 data.js。
- * 与页面上的「🔄 在线更新」（缓存到浏览器 localStorage）和
- * 「💾 写入数据文件」（经本地服务器写回 data.js）结果一致，三条路径共用
- * js/dlt-shared.js 的转换与校验逻辑。
+ * 数据源：
+ *   sporttery  中国体育彩票官网（官方接口，国内网络优先）
+ *   zhcw       中彩网公开接口（字段完整，可绕开机房 IP 对官网的拦截）
+ *   browser    无头 Chromium 打开中彩网后在其页面上下文请求接口（需 playwright）
+ *
+ * 抓取 → 校验 → 合并写入同目录 data.js，并保留 data.js.bak 备份。
+ * 与页面上的「🔄 在线更新」共用 js/dlt-sources.js，行为完全一致。
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const Shared = require('./js/dlt-shared.js');
+const Sources = require('./js/dlt-sources.js');
 
 const NODE_MAJOR = parseInt(process.versions.node.split('.')[0], 10);
 if (NODE_MAJOR < 18) {
-  console.error('需要 Node.js ≥ 18（当前 ' + process.versions.node + '）：本脚本依赖全局 fetch 抓取官网数据，请先升级 Node.js。');
+  console.error('需要 Node.js ≥ 18（当前 ' + process.versions.node + '）：本脚本依赖全局 fetch 抓取数据，请先升级 Node.js。');
   process.exit(1);
 }
 
 const DATA_FILE = path.join(__dirname, 'data.js');
 const BACKUP_FILE = path.join(__dirname, 'data.js.bak');
-const PAGE_SIZE = 100;
-const API = 'https://webapi.sporttery.cn/gateway/lottery/getHistoryPageListV1.qry';
-const HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-  'Referer': 'https://static.sporttery.cn/',
-  'Accept': 'application/json, text/javascript, */*; q=0.01',
-  'X-Requested-With': 'XMLHttpRequest'
-};
 
 const args = process.argv.slice(2);
 const isFull = args.includes('--full');
 const isCheck = args.includes('--check');
-
-function pageUrl(pageNo) {
-  return API + '?gameNo=85&provinceId=0&pageSize=' + PAGE_SIZE + '&isVerify=1&pageNo=' + pageNo;
-}
-
-// 带重试的翻页抓取：单页网络抖动自动重试（最多 3 次，退避递增）
-async function fetchPage(pageNo, retries) {
-  retries = retries || 0;
-  try {
-    const res = await fetch(pageUrl(pageNo), { headers: HEADERS, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
-    if (!res.ok) throw new Error('接口返回 HTTP ' + res.status);
-    const j = await res.json();
-    if (!j || !j.success || !j.value || !Array.isArray(j.value.list)) throw new Error('接口返回格式异常');
-    return j.value;
-  } catch (e) {
-    if (retries < 3) {
-      console.log('  第 ' + pageNo + ' 页请求失败（' + e.message + '），' + (retries + 1) + '/3 次重试…');
-      await new Promise((r) => setTimeout(r, 1000 * (retries + 1)));
-      return fetchPage(pageNo, retries + 1);
-    }
-    throw e;
-  }
-}
-
-// 全量抓取：从最新一页翻到最早一页
-async function fetchAll() {
-  const all = [];
-  let page = 1, total = null;
-  for (;;) {
-    const value = await fetchPage(page);
-    if (total === null) total = value.total;
-    all.push(...value.list);
-    console.log('第 ' + page + ' 页：' + all.length + ' / ' + total);
-    if (value.list.length < PAGE_SIZE || all.length >= total) break;
-    page++;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  return all;
-}
-
-// 增量抓取：列表最新在前，遇到已存在期号即停止（全量约 30 页 → 通常 1 页）
-async function fetchNew(existingSet) {
-  const all = [];
-  let page = 1, total = null, stopped = false;
-  for (;;) {
-    const value = await fetchPage(page);
-    if (total === null) total = value.total;
-    for (const it of value.list) {
-      if (existingSet.has(String(it.lotteryDrawNum))) { stopped = true; break; }
-      all.push(it);
-    }
-    console.log('第 ' + page + ' 页：发现 ' + all.length + ' 期新数据' + (stopped ? '（遇到已存在的期号，停止翻页）' : ''));
-    if (stopped) break;
-    if (value.list.length < PAGE_SIZE || all.length >= total) break;
-    page++;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  return { list: all, total, stopped };
+const asJson = args.includes('--json');
+const allowBrowser = args.includes('--browser') || args.includes('--force-browser') || process.env.DLT_BROWSER_FALLBACK === '1';
+const forceBrowser = args.includes('--force-browser');
+const sourceArg = (function () {
+  const hit = args.find((a) => a.startsWith('--source='));
+  return hit ? hit.slice('--source='.length) : '';
+})();
+if (sourceArg && !Sources.ADAPTERS[sourceArg]) {
+  console.error('未知数据源：' + sourceArg + '（可选：' + Sources.SOURCE_ORDER.join(' / ') + '）');
+  process.exit(1);
 }
 
 // 读取 data.js 现有数据（缺失或损坏时返回 null，调用方回退全量抓取）
@@ -111,59 +61,100 @@ function readExisting() {
   return null;
 }
 
-function writeDataFile(rows) {
+function writeDataFile(rows, meta) {
   if (fs.existsSync(DATA_FILE)) fs.copyFileSync(DATA_FILE, BACKUP_FILE);
   const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, Shared.dataFileContent(rows), 'utf8');
+  fs.writeFileSync(tmp, Shared.dataFileContent(rows, meta), 'utf8');
   fs.renameSync(tmp, DATA_FILE);
   // 自校验：重读并核对期数，确保写出的文件可被页面解析
   const back = Shared.parseDataFileText(fs.readFileSync(DATA_FILE, 'utf8'));
   if (back.length !== rows.length) throw new Error('自校验失败：期数不一致 ' + back.length + ' vs ' + rows.length);
+  Shared.assertRows(back, { min: 100 });
+}
+
+function logProgress(done, total) {
+  if (asJson) return;
+  if (total) process.stdout.write('\r  抓取中：' + done + ' / ' + total + ' 期');
+  else process.stdout.write('\r  抓取中：' + done + ' 期');
 }
 
 async function main() {
   const existing = isFull ? null : readExisting();
-  let rows, added = 0, mode;
-
-  if (!existing) {
-    mode = isFull ? '全量重建' : 'data.js 不可用，改为全量抓取';
-    console.log(mode + '…');
-    rows = (await fetchAll()).map(Shared.toRow);
-    Shared.assertRows(rows, { min: 100 });
-  } else {
-    const existingSet = new Set(existing.map((r) => String(r[0])));
-    console.log('现有数据：' + existing.length + ' 期，最新 ' + existing[0][0] + '（' + existing[0][1] + '），增量抓取中…');
-    let res = await fetchNew(existingSet);
-    let list = res.list;
-    // 兜底：官网总期数多于「本地 + 本次新增」说明历史中间有缺期，改为全量重建补全
-    if (res.stopped && res.total != null && res.total > existing.length + list.length) {
-      console.log('检测到官网总期数（' + res.total + '）多于本地（现有 ' + existing.length + ' + 本次 ' + list.length +
-        '），可能存在中间跳期，改为全量重建…');
-      list = await fetchAll();
-      rows = list.map(Shared.toRow);
-      mode = '全量重建';
+  const full = isFull || !existing;
+  if (!asJson) {
+    if (existing) {
+      console.log('现有数据：' + existing.length + ' 期，最新 ' + existing[0][0] + '（' + existing[0][1] + '）');
     } else {
-      const newRows = list.map(Shared.toRow);
-      added = newRows.length;
-      if (!added) {
-        console.log('已是最新（最新 ' + existing[0][0] + ' 期），无需更新。');
-        return;
-      }
-      rows = Shared.mergeRows(newRows, existing);
-      mode = '增量更新';
+      console.log('data.js 不可用' + (isFull ? '（--full）' : '') + '，执行全量抓取…');
     }
-    Shared.assertRows(rows, { min: 100 });
   }
 
-  const range = rows[rows.length - 1][0] + ' ～ ' + rows[0][0];
-  if (isCheck) {
-    console.log('检查完成：' + mode + '，共 ' + rows.length + ' 期（' + range + '），未写入文件（--check）。');
+  let result;
+  try {
+    result = await Sources.update({
+      existingRows: existing || [],
+      sources: sourceArg ? [sourceArg] : undefined,
+      full: full,
+      maxNewPages: 6,
+      allowBrowser: allowBrowser,
+      forceBrowser: forceBrowser,
+      browserPages: full ? 0 : 3,
+      onProgress: logProgress,
+      onSourceError: function (id, err) {
+        if (!asJson) console.log('\n  数据源 ' + id + ' 不可用：' + err.message);
+      }
+    });
+  } catch (e) {
+    console.error('\n失败：' + e.message);
+    if (e.details) e.details.forEach((d) => console.error('  - ' + d.name + '：' + d.message));
+    process.exit(1);
+  }
+
+  if (!asJson) process.stdout.write('\n');
+
+  if (result.mode === 'none') {
+    if (asJson) {
+      console.log(JSON.stringify({ ok: true, updated: false, rows: result.rows.length, latest: result.rows[0][0], source: result.source }));
+    } else {
+      console.log('已是最新（最新 ' + result.rows[0][0] + ' 期，' + result.rows[0][1] + '），无需更新。');
+    }
     return;
   }
-  writeDataFile(rows);
-  console.log('完成：' + mode + '，共 ' + rows.length + ' 期（' + range + '）' +
-    (added ? '，本次新增 ' + added + ' 期' : '') + ' → ' + DATA_FILE);
-  console.log('已备份原文件 → ' + path.basename(BACKUP_FILE));
+
+  const range = result.rows[result.rows.length - 1][0] + ' ～ ' + result.rows[0][0];
+  const modeText = result.mode === 'full' ? '全量重建' : '增量更新';
+  const summary = {
+    ok: true,
+    updated: !isCheck,
+    mode: result.mode,
+    source: result.source,
+    sourceName: result.sourceName,
+    added: result.added,
+    rows: result.rows.length,
+    latest: result.rows[0][0],
+    latestDate: result.rows[0][1],
+    range: range
+  };
+
+  if (isCheck) {
+    if (asJson) console.log(JSON.stringify(summary));
+    else console.log('检查完成：' + modeText + '，共 ' + result.rows.length + ' 期（' + range + '），数据源 ' + result.sourceName + '，未写入文件（--check）。');
+    return;
+  }
+
+  writeDataFile(result.rows, {
+    source: result.source,
+    sourceName: result.sourceName,
+    generatedAt: new Date().toISOString()
+  });
+
+  if (asJson) {
+    console.log(JSON.stringify(summary));
+    return;
+  }
+  console.log('完成：' + modeText + '，共 ' + result.rows.length + ' 期（' + range + '）' +
+    (result.added ? '，本次新增 ' + result.added + ' 期' : '') + ' → ' + DATA_FILE);
+  console.log('数据源：' + result.sourceName + '（' + result.source + '）；已备份原文件 → ' + path.basename(BACKUP_FILE));
 }
 
 main().catch((e) => { console.error('失败：' + e.message); process.exit(1); });
