@@ -15,12 +15,11 @@ jobs:
 
       - name: Download bundle
         run: |
-          curl -fL --retry 3 --retry-delay 2 -o /tmp/deploy-ssq.tar.gz "https://aka.doubaocdn.com/s/fjwvVSJve9"
+          curl -fL --retry 3 --retry-delay 2 -o /tmp/deploy-ssq.tar.gz "https://aka.doubaocdn.com/s/qcUR4a7SaG"
 
       - name: Extract bundle
         run: |
           tar -xzf /tmp/deploy-ssq.tar.gz -C .
-          rm -f .github/workflows/deploy-ssq.yml
           ls -lh 双色球历史数据分析.html ssq-data.js
 
       - name: Commit and push
