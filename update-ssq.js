@@ -242,7 +242,7 @@ async function main() {
   const added = existing ? rows.filter((r) => !oldMap.has(String(r[0]))).length : rows.length;
   const summary = {
     ok: true,
-    updated: !isCheck,
+    updated: false,
     mode: existing ? 'incremental' : 'full',
     source: 'sina',
     sourceName: '新浪彩票',
@@ -278,6 +278,7 @@ async function main() {
   };
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, dataFileContent(rows, meta), 'utf8');
+  summary.updated = true;
   fs.renameSync(tmp, DATA_FILE);
   const back = parseExisting();
   validateRows(back);
