@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="双色球全量历史开奖数据分析：红球走势、遗漏、跨度、重号、共现热力图、奖池与返奖率、中奖查询与历史回测。零依赖静态运行。">
+<meta name="theme-color" content="#9d0a22">
+<title>双色球历史开奖数据分析</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-inner">
+    <a class="brand" href="#top" aria-label="双色球历史开奖数据分析首页">
+      <img class="brand-logo" src="assets/logo.svg" alt="" width="30" height="30">
+      <span class="brand-text">
+        <span class="brand-name">双色球分析</span>
+        <span class="brand-sub">历史开奖数据</span>
+      </span>
+    </a>
+    <div class="game-switch" role="tablist" aria-label="彩种切换">
+      <a href="大乐透历史数据分析.html" role="tab" aria-selected="false">大乐透</a>
+      <a href="双色球历史数据分析.html" role="tab" aria-selected="true" class="active">双色球</a>
+    </div>
+    <div class="tb-actions">
+      <button class="data-chip" id="dataChip" type="button" title="查看数据来源、更新状态与自动同步说明">数据加载中…</button>
+      <label class="range-pick" title="所有统计（频率、遗漏、分布、预测等）都按此范围重新计算">
+        <span>统计范围</span>
+        <select id="globalRange">
+          <option value="0" selected>全部历史</option>
+          <option value="2000">近 2000 期</option>
+          <option value="1000">近 1000 期</option>
+          <option value="500">近 500 期</option>
+          <option value="300">近 300 期</option>
+          <option value="100">近 100 期</option>
+          <option value="50">近 50 期</option>
+        </select>
+      </label>
+      <button class="btn btn-primary" id="btnUpdate" title="从同源 ssq-data.js 同步 GitHub Actions 最新生成的数据">同步最新</button>
+      <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 ssq-data.js 内置数据">内置数据</button>
+      <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题（快捷键 T）" aria-label="切换主题">◐</button>
+    </div>
+  </div>
+  <div class="nav-wrap">
+    <nav class="nav" id="mainNav">
+      <a href="#overview" data-sec="overview" class="active">概览</a>
+      <a href="#latest" data-sec="latest">最新</a>
+      <a href="#check" data-sec="check">中奖查询</a>
+      <a href="#rules" data-sec="rules">规则</a>
+      <a href="#pooltrend" data-sec="pooltrend">奖池</a>
+      <a href="#trend" data-sec="trend">走势图</a>
+      <a href="#freq" data-sec="freq">频率</a>
+      <a href="#omit" data-sec="omit">遗漏</a>
+      <a href="#sum" data-sec="sum">和值</a>
+      <a href="#span" data-sec="span">跨度</a>
+      <a href="#dist" data-sec="dist">结构</a>
+      <a href="#repeat" data-sec="repeat">重号邻号</a>
+      <a href="#mod3" data-sec="mod3">012路</a>
+      <a href="#matrix" data-sec="matrix">号码矩阵</a>
+      <a href="#cooccur" data-sec="cooccur">共现</a>
+      <a href="#combo" data-sec="combo">组合</a>
+      <a href="#prize" data-sec="prize">奖金</a>
+      <a href="#pick" data-sec="pick">选号</a>
+      <a href="#predict" data-sec="predict">预测</a>
+      <a href="#records" data-sec="records">记录</a>
+      <a href="#donate" data-sec="donate">支持</a>
+    </nav>
+  </div>
+  <div class="update-bar" id="updateBar" hidden>
+    <div class="update-track"><div class="update-fill" id="updateFill"></div></div>
+    <span class="update-text" id="updateText">准备中…</span>
+  </div>
+</header>
+
+<a class="backtop" id="backtop" href="#top" title="回到顶部">↑</a>
+<a class="backbottom" id="backbottom" href="#donate" title="跳到底部">↓</a>
+<div class="scroll-progress" id="scrollProgress"></div>
+<div class="toast" id="toast"></div>
+
+<header class="hero" id="top">
+  <div class="hero-inner">
+    <h1 class="hero-title">双色球历史开奖数据分析</h1>
+    <p class="hero-lead" id="heroSub">数据加载中…</p>
+    <div class="hero-actions">
+      <a class="btn btn-hero" href="#latest">查看最新一期</a>
+      <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
+    </div>
+    <!-- 保留旧版头图数据节点，兼容既有渲染与契约测试；当前视觉不展示 -->
+    <dl class="hero-stats" id="heroStats" hidden></dl>
+    <aside class="hero-latest" id="heroLatest" hidden></aside>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 概览 ============ -->
+  <section class="cards" id="overview" data-sec="overview"></section>
+
+  <!-- ============ 最新一期 ============ -->
+  <section class="panel" id="latest" data-sec="latest">
+    <div class="panel-head"><h2>🕒 最新一期开奖</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="latest" id="latestDraw"></div>
+      <div class="latest-extra" id="latestExtra"></div>
+      <div class="stale-note" id="staleNote" hidden></div>
+      <h3 style="margin-top:16px;">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
+      <div id="latestAnnounce"></div>
+      <p class="rules-note">数据来源：新浪彩票公开接口；奖池为当期开奖后滚存金额。开奖时间为每周二、四、日 21:15（当日 20:00 停售）。</p>
+    </div>
+  </section>
+
+  <!-- ============ 中奖查询 ============ -->
+  <section class="panel" id="check" data-sec="check">
+    <div class="panel-head"><h2>🎯 中奖查询</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <p class="rules-note">输入你购买的双色球号码（支持复式多选），对照最新一期或指定期号开奖，按 6 个奖级自动判定中奖注数与固定奖金额。输入会自动保存，下次打开直接可用。</p>
+      <div class="check-form">
+        <label>红球号码（1–33，空格/逗号分隔，6~20 个）
+          <input type="text" id="ckFront" placeholder="例如：02 07 09 12 18 29" autocomplete="off"></label>
+        <label>蓝球号码（1–16，空格/逗号分隔，1~16 个）
+          <input type="text" id="ckBack" placeholder="例如：12" autocomplete="off"></label>
+        <label>期号（留空 = 最新一期）
+          <input type="text" id="ckTerm" placeholder="例如：2026137" autocomplete="off"></label>
+        <div class="ck-tools">
+          <button class="btn btn-primary" id="btnCheck">🎯 判定中奖</button>
+          <button class="btn btn-ghost" id="btnCheckRandom" title="随机生成一注（6+1）填入上方输入框">🎲 随机填号</button>
+          <button class="btn btn-ghost" id="btnCheckClear" title="清空输入">清空</button>
+        </div>
+      </div>
+      <div id="ckResult"></div>
+      <h3 style="margin-top:16px;">🕘 最近查询</h3>
+      <div id="ckHistory"></div>
+    </div>
+  </section>
+
+  <!-- ============ 玩法规则 ============ -->
+  <section class="panel" id="rules" data-sec="rules">
+    <div class="panel-head"><h2>📜 玩法规则</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <p><b>双色球</b>：红球从 <b>01–33</b> 中选 6 个，蓝球从 <b>01–16</b> 中选 1 个，组成一注，每注 2 元。每周二、四、日 21:15 开奖，当日 20:00 停售。</p>
+      <div class="table-wrap">
+      <table class="rules-table">
+        <thead><tr><th>奖级</th><th>中奖条件</th><th>单注奖金</th></tr></thead>
+        <tbody>
+          <tr><td>一等奖</td><td>6+1</td><td>浮动：按当期高等奖奖金和注数均分</td></tr>
+          <tr><td>二等奖</td><td>6+0</td><td>浮动：按当期高等奖奖金和注数均分</td></tr>
+          <tr><td>三等奖</td><td>5+1</td><td>3000 元</td></tr>
+          <tr><td>四等奖</td><td>5+0、4+1</td><td>200 元</td></tr>
+          <tr><td>五等奖</td><td>4+0、3+1</td><td>10 元</td></tr>
+          <tr><td>六等奖</td><td>2+1、1+1、0+1</td><td>5 元</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="rules-note">📌 双色球没有追加投注，也没有「奖池达到 8 亿后固定奖升级」规则；一、二等奖为浮动奖，三至六等奖为固定奖。复式投注：红球最多选 20 个、蓝球最多选 16 个。彩票开奖为独立随机事件，请理性购彩。</p>
+    </div>
+  </section>
+
+  <!-- ============ 奖池走势 ============ -->
+  <section class="panel" id="pooltrend" data-sec="pooltrend">
+    <div class="panel-head"><h2>💰 奖池与销量走势</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="cards" id="poolCards"></div>
+      <div class="chart-box" style="margin-top:14px;"><canvas id="chartPool" height="280"></canvas><div class="chart-tip"></div></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>奖池档位分布（每 1 亿一档）</h3><canvas id="chartPoolHist" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>销量走势（亿元）</h3><canvas id="chartSales" height="230"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <p class="rules-note">双色球奖池不设固定奖升级线。最近 500 期含奖池与销量明细；更早的期次仅保留开奖号码，图中按 0 显示，统计时已剔除。</p>
+    </div>
+  </section>
+
+  <!-- ============ 号码走势图 ============ -->
+  <section class="panel" id="trend" data-sec="trend">
+    <div class="panel-head"><h2>📋 号码走势图（点击号码查看统计）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="toolbar" id="trendRangeBar">
+        <span>显示期数：</span>
+        <button class="btn btn-ghost btn-sm" data-r="20">近20期</button>
+        <button class="btn btn-primary btn-sm" data-r="30">近30期</button>
+        <button class="btn btn-ghost btn-sm" data-r="50">近50期</button>
+        <button class="btn btn-ghost btn-sm" data-r="100">近100期</button>
+        <span class="sep"></span>
+        <label><input type="checkbox" id="trendOmit"> 显示遗漏数（未开出格内数字为当时已遗漏期数）</label>
+      </div>
+      <div class="trend-block">
+        <h3>红球 01–33（最新一期在上）</h3>
+        <div class="trend-scroll"><div id="trendFront"></div></div>
+      </div>
+      <div class="trend-block">
+        <h3>蓝球 01–16</h3>
+        <div class="trend-scroll"><div id="trendBack"></div></div>
+      </div>
+      <div class="matrix-detail" id="trendDetail"></div>
+    </div>
+  </section>
+
+  <!-- ============ 频率 ============ -->
+  <section class="panel" id="freq" data-sec="freq">
+    <div class="panel-head"><h2>📊 号码出现频率</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="chart-grid">
+        <div class="chart-box"><h3>红球 01–33 出现次数（红柱为热号 TOP3）</h3><canvas id="chartFrontFreq" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>蓝球 01–16 出现次数</h3><canvas id="chartBackFreq" height="230"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>红球热号 TOP10（出现次数）</h3><div id="frontHotList"></div></div>
+        <div class="chart-box"><h3>红球冷号 TOP10（出现次数）</h3><div id="frontColdList"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 遗漏 ============ -->
+  <section class="panel" id="omit" data-sec="omit">
+    <div class="panel-head"><h2>⏳ 遗漏分析（点击表头排序）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <h3>红球号码 01–33</h3>
+      <div class="table-wrap"><table id="omitFrontTable"></table></div>
+      <h3>蓝球号码 01–16</h3>
+      <div class="table-wrap"><table id="omitBackTable"></table></div>
+      <div id="omitRebound"></div>
+      <p class="rules-note">「回补压力」= 当前遗漏 ÷ 平均遗漏，数值越大表示该号码比平时更久未出；「遗漏标准差」越小说明该号码的出号间隔越规律。</p>
+    </div>
+  </section>
+
+  <!-- ============ 和值 ============ -->
+  <section class="panel" id="sum" data-sec="sum">
+    <div class="panel-head"><h2>📈 红球和值走势（红=每期和值，橙=20期均线，蓝=50期均线）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas id="chartSum" height="280"></canvas><div class="chart-tip"></div></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>和值档位分布（每 5 点和值一档）</h3><canvas id="chartSumHist" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>和值区间占比（与理论分布对比）</h3><div id="sumZoneList"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 跨度与龙头凤尾 ============ -->
+  <section class="panel" id="span" data-sec="span">
+    <div class="panel-head"><h2>📏 跨度与龙头凤尾</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="mini-stats" id="spanStats"></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>红球跨度分布（最大号 − 最小号）</h3><canvas id="chartSpanHist" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>跨度走势（含 20 期均线）</h3><canvas id="chartSpanTrend" height="230"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>龙头（红球最小号）出现次数</h3><div id="headList"></div></div>
+        <div class="chart-box"><h3>凤尾（红球最大号）出现次数</h3><div id="tailList"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 结构分布 ============ -->
+  <section class="panel" id="dist" data-sec="dist">
+    <div class="panel-head"><h2>📐 结构分布</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="chart-grid">
+        <div class="chart-box"><h3>奇偶比分布（红球奇数个数）</h3><canvas id="chartOdd" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>大小比分布（红球大号 17–33 个数）</h3><canvas id="chartBig" height="230"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>三区分布（平均每期个数：一区 01–11 / 二区 12–22 / 三区 23–33）</h3><canvas id="chartZone" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>最常见三区形态 TOP8</h3><div id="zonePatternList"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 重号 / 邻号 / 同尾 ============ -->
+  <section class="panel" id="repeat" data-sec="repeat">
+    <div class="panel-head"><h2>🔁 重号 · 邻号 · 同尾</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <p class="rules-note">重号 = 与上一期红球相同的号码个数；邻号 = 与上一期红球号码相差 1 的号码个数；同尾 = 本期红球内末位数字相同的号码个数。</p>
+      <div class="mini-stats" id="repeatStats"></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>每期重号个数分布</h3><canvas id="chartRepeatDist" height="210"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>每期邻号个数分布</h3><canvas id="chartNeighborDist" height="210"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>同尾号个数分布</h3><canvas id="chartTailGroup" height="210"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>最近 20 期重号 / 邻号明细</h3><div id="repeatRecent"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 012路 / AC值 / 尾数 ============ -->
+  <section class="panel" id="mod3" data-sec="mod3">
+    <div class="panel-head"><h2>🧮 012 路 · AC 值 · 尾数</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="mini-stats" id="mod3Stats"></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>012 路形态 TOP8（除 3 余 0 : 余 1 : 余 2 的个数）</h3><div id="mod3List"></div></div>
+        <div class="chart-box"><h3>AC 值分布（离散度：不同差值个数 − 5）</h3><canvas id="chartAc" height="210"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="chart-grid one">
+        <div class="chart-box"><h3>尾数出现次数（红球柱状，悬停可见蓝球次数，末位 0–9）</h3><canvas id="chartTailOcc" height="220"></canvas><div class="chart-tip"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 号码热度矩阵 ============ -->
+  <section class="panel" id="matrix" data-sec="matrix">
+    <div class="panel-head"><h2>🎯 号码热度矩阵（点击号码查看详情）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="matrix-block">
+        <h3>红球 01–33（颜色越深出现越多）</h3>
+        <div class="ball-grid" id="frontGrid"></div>
+      </div>
+      <div class="matrix-block">
+        <h3>蓝球 01–16</h3>
+        <div class="ball-grid" id="backGrid"></div>
+      </div>
+      <div class="matrix-detail" id="matrixDetail"></div>
+    </div>
+  </section>
+
+  <!-- ============ 共现热力图 ============ -->
+  <section class="panel" id="cooccur" data-sec="cooccur">
+    <div class="panel-head"><h2>🔥 号码共现热力图（红球两两同现次数）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <p class="rules-note">格内数字为该对号码在同一期出现的次数；颜色表示<b>相对理论期望的偏离</b>——偏蓝表示同现少于期望，偏红表示多于期望（因此颜色深浅与出现次数多少无关，而是与「该不该这么多」有关）。悬停查看「同现次数 / 理论期望 / 倍数」。任一号码对的理论期望为 <b id="coExpected">—</b> 次（每期 6 个红球的固定概率）。</p>
+      <div class="heat-box"><canvas id="heatCooccur"></canvas><div class="chart-tip"></div></div>
+      <div class="heat-legend">
+        <span>低于期望</span>
+        <i style="background:#2f6fd6"></i><i style="background:#7fa4e0"></i><i style="background:#c9dbf5"></i>
+        <i style="background:#f2f4f8"></i>
+        <i style="background:#f4b1b1"></i><i style="background:#e55d5d"></i><i style="background:#c22a2a"></i>
+        <span>高于期望</span>
+        <span class="heat-note">（格内数字只标注显著偏离期望的号码对）</span>
+      </div>
+      <h3>同现最多的号码组合 TOP10</h3>
+      <div id="coTopList"></div>
+    </div>
+  </section>
+
+  <!-- ============ 组合 ============ -->
+  <section class="panel" id="combo" data-sec="combo">
+    <div class="panel-head"><h2>🔗 高频组合与连号</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="chart-grid">
+        <div class="chart-box"><h3>红球两码组合 TOP15</h3><ul class="rank-list" id="frontPairs"></ul></div>
+        <div class="chart-box"><h3>红球三码组合 TOP15</h3><ul class="rank-list" id="frontTriples"></ul></div>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>连号统计</h3><div id="consecStats"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 奖金与返奖率 ============ -->
+  <section class="panel" id="prize" data-sec="prize">
+    <div class="panel-head"><h2>🏆 奖金与返奖率</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="mini-stats" id="prizeStats"></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3>一等奖单注奖金走势（近 200 期，万元）</h3><canvas id="chartJackpot" height="240"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3>返奖率走势（近 200 期 · 当期派奖总额 ÷ 销量）</h3><canvas id="chartPayout" height="240"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <h3>各奖级累计统计（当前统计范围内的开奖公告）</h3>
+      <div class="table-wrap"><table id="prizeLevelTable"></table></div>
+      <p class="rules-note">返奖率为近似值：按官方公告的各奖级「中奖注数 × 单注奖金」求和后除以当期销量，未计入调节基金与派奖活动细节。</p>
+    </div>
+  </section>
+
+  <!-- ============ 模拟选号 ============ -->
+  <section class="panel" id="pick" data-sec="pick">
+    <div class="panel-head"><h2>🎲 模拟选号（仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="toolbar">
+        <button class="btn btn-primary" id="btnRandom">随机一注</button>
+        <button class="btn btn-ghost" id="btnHot">热号策略</button>
+        <button class="btn btn-ghost" id="btnOmit">遗漏策略</button>
+        <button class="btn btn-ghost" id="btnBalance">均衡策略</button>
+        <button class="btn btn-ghost" id="btnCopy">📋 复制结果</button>
+        <button class="btn btn-ghost" id="btnPickCheck" title="把当前生成的 5 注逐一对照最新一期开奖判定中奖">🎯 对照最新一期判定</button>
+      </div>
+      <div id="pickResult"></div>
+      <div class="hint">每次生成 5 注。热号策略按历史出现频次加权抽取；遗漏策略优先抽取长期未出的号码；均衡策略兼顾奇偶、大小与和值区间。统计范围切换后，策略所用的频次 / 遗漏也随之变化。</div>
+    </div>
+  </section>
+
+  <!-- ============ 预测 ============ -->
+  <section class="panel" id="predict" data-sec="predict">
+    <div class="panel-head"><h2>🔮 下一期号码预测（7 种方法 · 仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="toolbar" id="predBar">
+        <button class="btn btn-primary" data-m="ensemble">综合加权</button>
+        <button class="btn btn-ghost" data-m="freq">频次加权</button>
+        <button class="btn btn-ghost" data-m="recent">近期热度</button>
+        <button class="btn btn-ghost" data-m="omit">遗漏回补</button>
+        <button class="btn btn-ghost" data-m="follow">转移跟随</button>
+        <button class="btn btn-ghost" data-m="hotcold">冷热混合</button>
+        <button class="btn btn-ghost" data-m="sumrange">和值区间</button>
+        <span class="sep"></span>
+        <button class="btn btn-ghost" id="btnBacktest" title="用每期之前的历史数据逐期回测各方法命中率与中奖率，对照纯随机基准">📈 历史回测</button>
+        <button class="btn btn-ghost" id="btnShare" title="把当前方法的推荐号码与回测表现生成一张可保存的分享图">分享图</button>
+      </div>
+      <div class="pred-desc" id="predDesc"></div>
+      <div class="chart-grid">
+        <div class="chart-box"><h3 id="predTitleF">红球 01–33 评分</h3><canvas id="predChartFront" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="chart-box"><h3 id="predTitleB">蓝球 01–16 评分</h3><canvas id="predChartBack" height="230"></canvas><div class="chart-tip"></div></div>
+      </div>
+      <div class="pred-reco">
+        <div><span class="pr-label">红球推荐（评分 TOP6）：</span><span id="predRecoF"></span></div>
+        <div><span class="pr-label">蓝球推荐（评分 TOP3）：</span><span id="predRecoB"></span></div>
+      </div>
+      <div id="predResult"></div>
+      <div id="predBtRef"></div>
+      <div class="hint">⚠️ 所有方法均基于历史统计，仅供娱乐参考：开奖为独立随机事件，任何方法都无预测能力保证，请理性购彩、量力而行。</div>
+      <div class="bt-wrap" id="btWrap" hidden>
+        <h3>历史回测（用每期之前的所有数据预测该期，对照纯随机基准）</h3>
+        <div class="toolbar" id="btBar">
+          <label>回测期数
+            <select id="btPeriods" title="逐期回测的期数，越多样本越稳定">
+              <option value="50">近 50 期</option>
+              <option value="100" selected>近 100 期</option>
+              <option value="200">近 200 期</option>
+              <option value="500">近 500 期</option>
+            </select>
+          </label>
+          <label>每期抽样
+            <select id="btTrials" title="每期重复抽样的注数，越多噪声越低">
+              <option value="1">1 注</option>
+              <option value="3" selected>3 注</option>
+              <option value="5">5 注</option>
+              <option value="10">10 注</option>
+            </select>
+          </label>
+          <button class="btn btn-ghost" id="btnBtSeed" title="换一组固定种子重新回测，检验结果稳健性（换种子后结果仍可复现）">🔁 换一组种子</button>
+          <span id="btSeedLabel" style="color:var(--muted);"></span>
+        </div>
+        <div class="chart-box"><h3>各方法中奖率（≥六等奖）对比 · 灰色柱为纯随机基准</h3><canvas id="btChart" height="230"></canvas><div class="chart-tip"></div></div>
+        <div class="table-wrap"><table id="btTable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 历史记录 ============ -->
+  <section class="panel" id="records" data-sec="records">
+    <div class="panel-head"><h2>🗂️ 历史开奖记录（最新在前）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="toolbar">
+        <input type="search" id="searchIssue" placeholder="搜索期号或开奖日期，如 2026137 / 2026-11-29（快捷键 /）">
+        <select id="recordCount">
+          <option value="50" selected>每页50条</option>
+          <option value="100">每页100条</option>
+          <option value="200">每页200条</option>
+          <option value="0">全部显示</option>
+        </select>
+        <button class="btn btn-ghost" id="btnPrev">◀ 上一页</button>
+        <span id="pageInfo" style="color:var(--muted);"></span>
+        <button class="btn btn-ghost" id="btnNext">下一页 ▶</button>
+        <button class="btn btn-ghost" id="btnExportCSV" title="导出当前全部开奖记录为 CSV 文件">⬇ 导出CSV</button>
+      </div>
+      <div class="table-wrap"><table id="recordTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ 赞赏 ============ -->
+  <section class="panel" id="donate" data-sec="donate">
+    <div class="panel-head"><h2>☕ 赞赏支持</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <p style="margin:0 0 10px; font-size:13.5px; color:var(--muted); line-height:1.8;">如果这个工具对你有帮助，欢迎扫码赞赏支持一下作者。完全自愿，不赞赏也不影响任何功能使用 😊</p>
+      <img src="赞赏码.jpg" alt="赞赏码" loading="lazy" style="width:220px; max-width:100%; display:block; border-radius:10px; border:1px solid var(--line);">
+    </div>
+  </section>
+</main>
+
+
+<!-- ============ 数据诊所 ============ -->
+<div class="modal" id="dataModal" hidden>
+  <div class="modal-backdrop" data-close="dataModal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">DATA HEALTH</p>
+        <h2 id="dmTitle">数据诊所</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="dataModal" aria-label="关闭">×</button>
+    </div>
+    <div class="dm-body">
+      <div class="dm-summary" id="dmSummary"></div>
+      <div class="dm-sources" id="dmSources"></div>
+      <div class="dm-actions">
+        <button class="btn btn-primary" id="dmUpdate" type="button">同步最新数据</button>
+        <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
+        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
+      </div>
+      <p class="dm-note">自动更新：每周二 / 四 / 日开奖后由 GitHub Actions 从新浪彩票接口增量抓取，校验后写入 <code>ssq-data.js</code>。页面数据优先读取浏览器缓存，其次读取仓库内置数据。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 分享图 ============ -->
+<div class="modal" id="shareModal" hidden>
+  <div class="modal-backdrop" data-close="shareModal"></div>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">SHARE CARD</p>
+        <h2 id="shareTitle">本期研究分享图</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="shareModal" aria-label="关闭">×</button>
+    </div>
+    <div class="share-stage"><canvas id="shareCanvas" width="1080" height="1350"></canvas></div>
+    <div class="share-actions">
+      <button class="btn btn-ghost" type="button" data-close="shareModal">关闭</button>
+      <a class="btn btn-primary" id="btnDownloadShare" download="双色球·本期研究.png">保存图片</a>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
+  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「同步最新」从同源 ssq-data.js 获取 GitHub Actions 生成的最新数据，并缓存到浏览器本地；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
+  <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周二 / 四 / 日开奖后</p>
+</footer>
+
+<script defer src="ssq-data.js"></script>
+<script defer src="js/ssq-shared.js"></script>
+<script defer src="js/ssq-core.js"></script>
+<script defer src="js/dlt-charts.js"></script>
+<script defer src="js/ssq-check.js"></script>
+<script defer src="js/ssq-share.js"></script>
+<script defer src="js/ssq-app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () { /* 离线能力失败不影响页面 */ });
+    });
+  }
+</script>
+</body>
+</html>

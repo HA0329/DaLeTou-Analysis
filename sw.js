@@ -5,10 +5,11 @@
  * 「网络优先」：联网时永远拿最新版本，断网 / 官网不可用时用缓存兜底。
  * 不使用 cache-first，避免用户看到过期数据。
  */
-const CACHE = 'dlt-cache-v1.6.0';
+const CACHE = 'dlt-cache-v1.7.0';
 const ASSETS = [
   './',
   './大乐透历史数据分析.html',
+  './双色球历史数据分析.html',
   './css/styles.css',
   './js/dlt-shared.js',
   './js/dlt-sources.js',
@@ -17,9 +18,15 @@ const ASSETS = [
   './js/dlt-check.js',
   './js/dlt-share.js',
   './js/dlt-app.js',
+  './js/ssq-shared.js',
+  './js/ssq-core.js',
+  './js/ssq-check.js',
+  './js/ssq-share.js',
+  './js/ssq-app.js',
   './assets/logo.svg',
   './assets/favicon.svg',
   './data.js',
+  './ssq-data.js',
   './manifest.webmanifest'
 ];
 
