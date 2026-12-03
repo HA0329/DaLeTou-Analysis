@@ -27,6 +27,9 @@ for (const [name, code] of Object.entries(apps)) {
     assert.match(code, /location\.protocol === 'file:'[\s\S]{0,120}checkRemoteLatest\(\)/,
       'file:// 分支应调用只读检查，而不是直接 return');
     assert.match(code, /已写入浏览器缓存，本地/);
+    if (name === '大乐透') {
+      assert.match(code, /本地文件模式不能写回 data\.js/);
+    }
   });
 }
 
