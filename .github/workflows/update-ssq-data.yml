@@ -68,6 +68,9 @@ jobs:
             ].join("\n"));
           '
 
+      - name: 生成 latest.json
+        run: node tools/write-latest.js
+
       - name: 失败诊断
         if: failure()
         run: |
@@ -80,11 +83,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet ssq-data.js; then
-            echo "ssq-data.js 无变化，无需提交"
+          if git diff --quiet ssq-data.js latest.json; then
+            echo "ssq-data.js / latest.json 无变化，无需提交"
             exit 0
           fi
-          git add ssq-data.js
+          git add ssq-data.js latest.json
           git commit -m "chore(ssq-data): auto-update double color ball data [skip ci]"
           for i in 1 2 3; do
             if git push; then
