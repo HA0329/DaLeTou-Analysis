@@ -22,6 +22,8 @@ if %NODE_MAJOR% LSS 18 (
 )
 
 echo Starting local server (http://127.0.0.1:8123/) ...
+rem Default: enable long-running local auto update; set AUTO_UPDATE=0 to disable
+if not defined AUTO_UPDATE set AUTO_UPDATE=1
 start "DaLeTou Server" /min cmd /c "node server.js"
 
 rem Wait for /health up to ~10s so the browser never opens a dead page

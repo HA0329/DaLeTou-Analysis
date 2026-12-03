@@ -129,9 +129,21 @@ Windows 双击 `启动页面.bat`；或任意平台：
 ```bash
 node server.js            # http://127.0.0.1:8123/
 PORT=9000 node server.js  # 自定义端口
+AUTO_UPDATE=0 node server.js  # 只预览，不自动写盘
 ```
 
-直接双击 HTML 也能看数据和图表，但浏览器禁止 `file://` 跨域，**在线更新 / 写入数据**需要本地服务器。
+直接双击 HTML 也能看数据和图表，打开时会只读检查云端 `latest.json`：发现新一期会提示「发现新数据」，点击后只把新数据写入浏览器缓存，**不会修改本地 data.js / ssq-data.js**。需要自动写回数据文件时，再使用本地服务器长期运行。
+
+### 本机长期运行自动更新
+
+`启动页面.bat` 默认设置 `AUTO_UPDATE=1`：本地服务器会在开奖日 **21:45 / 23:00** 自动运行 `update.js` / `update-ssq.js`，写回对应数据文件并生成 `latest.json`。更新前备份、带进程锁，日志写入 `logs/auto-update.log`。
+
+```bash
+AUTO_UPDATE=1 node server.js   # 手动开启
+AUTO_UPDATE=0 node server.js   # 关闭，只提供页面和手动更新
+```
+
+`http://127.0.0.1:8123/health` 会返回 `autoUpdate.enabled` 和最近一次结果，便于确认本机定时器状态。
 
 ### 更新数据
 
@@ -189,9 +201,11 @@ js/ssq-app.js               双色球渲染与交互、同步同源数据、数�
 
 data.js                     大乐透历史开奖数据（自动生成，格式 v3）
 ssq-data.js                 双色球历史开奖数据（自动生成，SSQ_RAW_DATA + META）
+latest.json                 双彩种轻量版本清单（本地 file:// 只读检查用）
 update.js                   大乐透命令行更新入口（多源、增量、浏览器兜底）
 update-ssq.js               双色球命令行更新入口（新浪）
-server.js                   本地服务器：静态资源 + 官网代理 + data.js 写回
+server.js                   本地服务器：静态资源 + 官网代理 + data.js 写回 + 可选定时更新
+tools/write-latest.js       从 data.js / ssq-data.js 生成 latest.json
 tools/zhcw-browser-fetch.js Playwright 抓取器（仅 CI / 本地兜底安装）
 sw.js                       双彩种 Service Worker（网络优先）
 manifest.webmanifest        大乐透 PWA manifest
@@ -329,7 +343,15 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 
 ## 版本
 
-### v1.7.2（本次）
+### v1.7.3（本次）
+
+- `file://` 本地文件新增只读检查：读取云端 `latest.json`，有新一期时提示，点击后只更新浏览器缓存
+- 新增 `latest.json` 轻量清单，GitHub Actions 更新数据时自动生成并提交
+- 本地服务器支持 `AUTO_UPDATE=1`：开奖日 21:45 / 23:00 自动跑更新脚本并写回数据文件
+- `启动页面.bat` 默认开启本机自动更新，`AUTO_UPDATE=0` 可只预览
+- Service Worker 缓存升级 `dlt-cache-v1.7.3`
+
+### v1.7.2
 
 - 修复「发现新数据」提示里的「立即更新」点击无反应：提示条容器禁用了指针事件，按钮现在可正常点击
 - 自动检查到的新数据会先缓存，点击后直接应用，不再二次请求；按钮同步显示「处理中…」

@@ -20,3 +20,6 @@ diag-result.md
 data.js.bak
 ssq-data.js.bak
 .zhcw-cache/
+.auto-update-state.json
+.auto-update.lock
+logs/

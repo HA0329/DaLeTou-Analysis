@@ -12,6 +12,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { spawn } = require('child_process');
 const Shared = require('./js/dlt-shared.js');
 
 const NODE_MAJOR = parseInt(process.versions.node.split('.')[0], 10);
@@ -30,6 +31,20 @@ const SPORTTERY_BASE = 'https://webapi.sporttery.cn/gateway/lottery/getHistoryPa
 const MAX_BODY = 8e6;                       // /save-data 请求体上限
 const MAX_COMPRESS = 8e6;                   // 超过此大小不做压缩
 const ALLOWED_API_PARAMS = ['gameNo', 'provinceId', 'pageSize', 'isVerify', 'pageNo'];
+
+// ---------- 本机长期运行：开奖后自动更新 ----------
+// 默认关闭，启动页面.bat 会设置 AUTO_UPDATE=1；直接 node server.js 预览时不会写盘。
+const AUTO_UPDATE = /^(1|true|yes|on)$/i.test(String(process.env.AUTO_UPDATE || '').trim());
+const AUTO_STATE_FILE = path.join(ROOT, '.auto-update-state.json');
+const AUTO_LOCK_FILE = path.join(ROOT, '.auto-update.lock');
+const AUTO_LOG_DIR = path.join(ROOT, 'logs');
+const AUTO_LOG_FILE = path.join(AUTO_LOG_DIR, 'auto-update.log');
+const AUTO_KINDS = {
+  dlt: { script: 'update.js', label: '大乐透', days: [1, 3, 6] },
+  ssq: { script: 'update-ssq.js', label: '双色球', days: [0, 2, 4] }
+};
+let autoBusy = false;
+let autoState = { lastCheck: null, lastRun: {}, lastResult: null };
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -50,6 +65,155 @@ function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
   res.end(body);
 }
+
+// ---------- 自动更新调度（北京时间） ----------
+function bjParts(date) {
+  const d = new Date(date.getTime() + 8 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  return {
+    dateKey: y + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day),
+    weekday: d.getUTCDay(),
+    minutes: d.getUTCHours() * 60 + d.getUTCMinutes()
+  };
+}
+
+function autoLog(msg) {
+  const line = '[' + new Date().toISOString() + '] ' + msg;
+  console.log('[auto] ' + msg);
+  try {
+    fs.mkdirSync(AUTO_LOG_DIR, { recursive: true });
+    fs.appendFileSync(AUTO_LOG_FILE, line + '\n', 'utf8');
+  } catch (e) { /* 日志失败不影响更新 */ }
+}
+
+function readAutoState() {
+  try {
+    const st = JSON.parse(fs.readFileSync(AUTO_STATE_FILE, 'utf8'));
+    if (st && typeof st === 'object') return {
+      lastCheck: st.lastCheck || null,
+      lastRun: st.lastRun && typeof st.lastRun === 'object' ? st.lastRun : {},
+      lastResult: st.lastResult || null
+    };
+  } catch (e) { /* 首次运行 / 文件损坏 */ }
+  return { lastCheck: null, lastRun: {}, lastResult: null };
+}
+
+function saveAutoState() {
+  try {
+    const tmp = AUTO_STATE_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(autoState, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, AUTO_STATE_FILE);
+  } catch (e) { autoLog('保存状态失败：' + e.message); }
+}
+
+function parseSummary(text) {
+  const lines = String(text || '').trim().split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    try {
+      const obj = JSON.parse(lines[i]);
+      if (obj && typeof obj === 'object') return obj;
+    } catch (e) { /* 继续向上找 JSON 行 */ }
+  }
+  return null;
+}
+
+function runAutoUpdate(kind, slotKey) {
+  if (!AUTO_UPDATE || autoBusy) return;
+  const info = AUTO_KINDS[kind];
+  if (!info) return;
+
+  // 进程锁：防止 21:45 / 23:00 两个窗口或手动更新重叠写同一个数据文件。
+  try {
+    fs.writeFileSync(AUTO_LOCK_FILE, JSON.stringify({ pid: process.pid, kind, at: new Date().toISOString() }), { encoding: 'utf8', flag: 'wx' });
+  } catch (e) {
+    if (e.code === 'EEXIST') {
+      try {
+        const st = fs.statSync(AUTO_LOCK_FILE);
+        if (Date.now() - st.mtimeMs > 30 * 60 * 1000) fs.unlinkSync(AUTO_LOCK_FILE);
+      } catch (ignore) { /* 锁文件可能刚被删除 */ }
+      autoLog('已有更新任务在运行，跳过 ' + info.label);
+      return;
+    }
+    autoLog('创建更新锁失败（继续执行）：' + e.message);
+  }
+
+  autoBusy = true;
+  autoLog('开始自动更新 ' + info.label + '（' + slotKey + '）…');
+  let stdout = '';
+  let stderr = '';
+  let finished = false;
+
+  function finish(err) {
+    if (finished) return;
+    finished = true;
+    autoBusy = false;
+    try { fs.unlinkSync(AUTO_LOCK_FILE); } catch (e) { /* 已不存在 */ }
+    const summary = parseSummary(stdout);
+    autoState.lastRun[kind] = slotKey;
+    autoState.lastCheck = new Date().toISOString();
+    autoState.lastResult = {
+      kind,
+      label: info.label,
+      slot: slotKey,
+      ok: !err,
+      latest: summary && summary.latest ? String(summary.latest) : '',
+      rows: summary && summary.rows ? Number(summary.rows) : null,
+      added: summary && summary.added != null ? Number(summary.added) : null,
+      error: err ? String(err.message || err).slice(0, 500) : ''
+    };
+    saveAutoState();
+    if (err) autoLog('自动更新 ' + info.label + ' 失败：' + (err.message || err));
+    else autoLog('自动更新 ' + info.label + ' 完成：最新 ' + (summary && summary.latest ? summary.latest : '未知') +
+      (summary && summary.added ? '，新增 ' + summary.added + ' 期' : ''));
+  }
+
+  let child;
+  try {
+    child = spawn(process.execPath, [info.script, '--json'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { AUTO_UPDATE: '0' }),
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+  } catch (e) {
+    finish(e);
+    return;
+  }
+  child.stdout.on('data', (d) => { stdout += d.toString(); });
+  child.stderr.on('data', (d) => { stderr += d.toString(); });
+  child.on('error', (e) => finish(e));
+  child.on('close', (code) => {
+    if (code !== 0) {
+      const detail = stderr.trim().split(/\r?\n/).slice(-3).join(' | ');
+      finish(new Error('退出码 ' + code + (detail ? '：' + detail : '')));
+    } else {
+      finish(null);
+    }
+  });
+}
+
+function maybeAutoUpdate() {
+  if (!AUTO_UPDATE) return;
+  const p = bjParts(new Date());
+  autoState.lastCheck = new Date().toISOString();
+  let slot = '';
+  if (p.minutes >= 23 * 60) slot = '23:00';
+  else if (p.minutes >= 21 * 60 + 45) slot = '21:45';
+  if (!slot) { saveAutoState(); return; }
+
+  for (const kind of Object.keys(AUTO_KINDS)) {
+    if (AUTO_KINDS[kind].days.indexOf(p.weekday) < 0) continue;
+    const key = p.dateKey + ' ' + slot;
+    if (autoState.lastRun[kind] === key) continue;
+    runAutoUpdate(kind, key);
+    return;
+  }
+  saveAutoState();
+}
+
+autoState = readAutoState();
+
 
 // ---------- 体彩官网代理 ----------
 // 浏览器直连官网会因 HTTP/2 被其 CDN 拒绝且受 CORS / Referer 限制；
@@ -155,7 +319,8 @@ const server = http.createServer((req, res) => {
       const st = fs.statSync(path.join(ROOT, DATA_FILE));
       dataInfo = { size: st.size, mtime: st.mtime.toISOString() };
     } catch (e) { dataInfo = null; }
-    json(res, 200, { ok: true, node: process.versions.node, port: PORT, data: dataInfo });
+    json(res, 200, { ok: true, node: process.versions.node, port: PORT, data: dataInfo,
+      autoUpdate: { enabled: AUTO_UPDATE, state: autoState } });
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { json(res, 405, { ok: false, error: '方法不允许' }); return; }
@@ -186,4 +351,11 @@ server.on('error', (e) => {
 server.listen(PORT, HOST, () => {
   console.log('大乐透分析已启动: http://' + HOST + ':' + PORT + '/');
   console.log('数据文件: ' + path.join(ROOT, DATA_FILE) + '（在线更新 / 写入数据文件均需通过本服务器打开页面）');
+  if (AUTO_UPDATE) {
+    console.log('本机自动更新已开启：开奖日 21:45 / 23:00 检查并写回数据；日志 logs/auto-update.log');
+    setTimeout(maybeAutoUpdate, 2500);
+    setInterval(maybeAutoUpdate, 5 * 60 * 1000);
+  } else {
+    console.log('本机自动更新未开启（设置 AUTO_UPDATE=1 或使用「启动页面.bat」开启）');
+  }
 });
