@@ -33,6 +33,8 @@
   var S = null;        // 当前统计范围下的统计量
   var SAll = null;     // 全量统计量（用于记录表 / 总量卡片）
   var btnBusy = false;
+  // 自动检查已抓到的数据：点击提示时直接应用，避免二次请求导致「点了没反应」
+  var pendingUpdate = null;
   var selNum = null;   // 当前选中的号码 {zone, num}
   var lastPicks = null;
   var predMethod = 'ensemble';
@@ -66,9 +68,23 @@
       b.textContent = action.label;
       b.className = 'toast-btn';
       b.addEventListener('click', function () {
-        t.className = 'toast';
+        if (b.disabled) return;
+        b.disabled = true;
+        b.textContent = '处理中…';
         clearTimeout(toast._timer);
-        if (action.onClick) action.onClick();
+        t.className = 'toast show';
+        if (!action.onClick) return;
+        try {
+          var ret = action.onClick();
+          if (ret && typeof ret.then === 'function') {
+            ret.catch(function () { /* 回调内部已给出错误提示 */ });
+          }
+        } catch (e) {
+          t.className = 'toast';
+          b.disabled = false;
+          b.textContent = action.label;
+          toast('❌ 操作失败：' + e.message, false);
+        }
       });
       t.appendChild(b);
     }
@@ -201,8 +217,46 @@
     });
   }
 
+  // 应用自动检查已抓到的数据（不再重复加载；避免二次请求失败导致点了没反应）
+  function applyPendingUpdate() {
+    var p = pendingUpdate;
+    if (!p || !Array.isArray(p.rows) || !p.rows.length) { doUpdate(); return; }
+    if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    pendingUpdate = null;
+
+    var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
+    var newLatest = String((p.rows[0] && p.rows[0][0]) || '');
+    if (!newLatest || newLatest <= curLatest) {
+      toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '）', true);
+      return;
+    }
+
+    btnBusy = true;
+    setUpdateUI(true, 96, '正在应用已获取的新数据…');
+    setTimeout(function () {
+      try {
+        var now = Date.now();
+        var added = p.added == null ? Math.max(0, p.rows.length - state.rows.length) : p.added;
+        setData(p.rows, { source: p.source || 'repo', sourceName: p.sourceName || '仓库同步数据', fetchedAt: now });
+        writeCache(p.rows, now);
+        toast('✅ ' + (added > 0 ? '新增 ' + added + ' 期，' : '') +
+          '已更新至第 ' + p.rows[0][0] + ' 期（' + p.rows[0][1] + '），共 ' + p.rows.length + ' 期', true);
+      } catch (e) {
+        toast('❌ 应用新数据失败：' + e.message, false);
+      } finally {
+        btnBusy = false;
+        setUpdateUI(false);
+      }
+    }, 30);
+  }
+
   async function doUpdate() {
-    if (btnBusy) return;
+    if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    if (pendingUpdate && Date.now() - pendingUpdate.at < 120000) {
+      applyPendingUpdate();
+      return;
+    }
+    pendingUpdate = null;
     btnBusy = true;
     setUpdateUI(true, 20, '正在检查仓库最新数据…');
     try {
@@ -227,6 +281,7 @@
 
   function doReset() {
     clearCache();
+    pendingUpdate = null;
     setData(INITIAL_RAW, { source: 'builtin', fetchedAt: null });
     toast('已恢复 ssq-data.js 内置数据（' + INITIAL_RAW.length + ' 期）', true);
   }
@@ -1655,8 +1710,9 @@
         var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
         var newLatest = String((latest[0] && latest[0][0]) || '');
         if (newLatest <= curLatest) return;
+        pendingUpdate = { rows: latest, added: Math.max(0, latest.length - state.rows.length), source: 'repo', sourceName: '仓库同步数据', at: Date.now() };
         toast('发现新数据（可更新至第 ' + newLatest + ' 期）', null,
-          { label: '立即更新', onClick: doUpdate });
+          { label: '立即更新', onClick: applyPendingUpdate });
       }).catch(function () { /* 静默失败 */ });
     }
     setTimeout(autoCheckNew, 800);
