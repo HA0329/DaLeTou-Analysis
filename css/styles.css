@@ -447,6 +447,7 @@ html[data-theme="dark"] .pred-reco{background:linear-gradient(135deg,rgba(43,36,
   border:1px solid rgba(255,255,255,.1); backdrop-filter:blur(10px);
 }
 .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+.toast.show .toast-btn{pointer-events:auto;}
 .toast.ok{background:rgba(31,122,82,.97);}
 .toast.err{background:rgba(157,10,34,.97);}
 .toast .toast-btn{margin-left:10px; padding:5px 13px; border:none; border-radius:8px; cursor:pointer; background:#fff; color:#1b1712; font-size:12.5px; font-weight:700; vertical-align:middle;}
