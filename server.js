@@ -187,9 +187,25 @@ function runAutoUpdate(kind, slotKey) {
     if (code !== 0) {
       const detail = stderr.trim().split(/\r?\n/).slice(-3).join(' | ');
       finish(new Error('退出码 ' + code + (detail ? '：' + detail : '')));
-    } else {
-      finish(null);
+      return;
     }
+    // 数据文件写完后同步 latest.json，保证 file:// 页面下次打开看到的是同一期。
+    autoLog('数据文件已写入，生成 latest.json…');
+    let genErr = '';
+    const gen = spawn(process.execPath, ['tools/write-latest.js'], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { AUTO_UPDATE: '0' }),
+      stdio: ['ignore', 'ignore', 'pipe']
+    });
+    gen.stderr.on('data', (d) => { genErr += d.toString(); });
+    gen.on('error', (e) => finish(e));
+    gen.on('close', (gcode) => {
+      if (gcode !== 0) {
+        finish(new Error('latest.json 生成失败：' + (genErr.trim().split(/\r?\n/).slice(-2).join(' | ') || ('退出码 ' + gcode))));
+      } else {
+        finish(null);
+      }
+    });
   });
 }
 
