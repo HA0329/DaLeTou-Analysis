@@ -425,6 +425,10 @@
 
   async function doSaveData() {
     if (btnBusy) return;
+    if (location.protocol === 'file:') {
+      toast('本地文件模式不能写回 data.js。点「在线更新」只会更新浏览器缓存；需要写盘请用「启动页面.bat」长期运行本地服务器', false);
+      return;
+    }
     if (!IS_LOCAL) {
       toast('💡 GitHub Pages 为纯静态站点，无法写回 data.js。点「在线更新」即可实时获取最新开奖并缓存到浏览器本地；若想改写 data.js，请克隆仓库后本地运行「启动页面.bat」', false);
       return;
