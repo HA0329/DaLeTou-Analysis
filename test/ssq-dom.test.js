@@ -109,5 +109,6 @@ test('SSQ Service Worker 缓存清单包含双色球 manifest', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.match(sw, /manifest-ssq\.webmanifest/);
   assert.match(sw, /双色球历史数据分析\.html/);
-  assert.match(sw, /dlt-cache-v1\.7\.1/);
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(sw.includes('dlt-cache-v' + pkg.version), '缓存名应与 package.json 版本一致');
 });
