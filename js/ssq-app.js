@@ -35,6 +35,8 @@
   var btnBusy = false;
   // 自动检查已抓到的数据：点击提示时直接应用，避免二次请求导致「点了没反应」
   var pendingUpdate = null;
+  // file:// 模式下的云端版本提醒：只记住期号，点击时再拉完整数据（不写本地文件）
+  var remotePending = null;
   var selNum = null;   // 当前选中的号码 {zone, num}
   var lastPicks = null;
   var predMethod = 'ensemble';
@@ -168,6 +170,12 @@
   var IS_LOCAL = location.protocol === 'file:' ||
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
+  // 本地文件（file://）只读检查用的云端地址：GitHub Pages 已开启 CORS。
+  // 页面绝不写本地 ssq-data.js；点击「立即更新」只把新数据放进浏览器缓存。
+  var REMOTE_BASE = 'https://ha0329.github.io/DaLeTou-Analysis/';
+  var REMOTE_LATEST_URL = REMOTE_BASE + 'latest.json';
+  var REMOTE_DATA_URL = REMOTE_BASE + 'ssq-data.js';
+
   function setUpdateUI(running, pct, text) {
     var btn = $('btnUpdate');
     if (btn) {
@@ -217,6 +225,73 @@
     });
   }
 
+  // file:// 专用：只读检查云端 latest.json，不拉完整数据、不写本地文件。
+  function fetchWithTimeout(url, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, { cache: 'no-store' });
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms);
+    return fetch(url, { cache: 'no-store', signal: ctrl.signal }).then(function (res) {
+      clearTimeout(timer);
+      return res;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function checkRemoteLatest() {
+    return fetchWithTimeout(REMOTE_LATEST_URL + '?t=' + Date.now(), 12000).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (manifest) {
+      var info = manifest && manifest.ssq;
+      if (!info || !info.latest) return;
+      var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
+      var newLatest = String(info.latest);
+      if (!newLatest || newLatest <= curLatest) return;
+      remotePending = {
+        latest: newLatest,
+        latestDate: String(info.latestDate || ''),
+        count: Number(info.count) || 0,
+        at: Date.now()
+      };
+      toast('发现新数据（云端已更新至第 ' + newLatest + ' 期）', null,
+        { label: '立即更新', onClick: applyRemoteUpdate });
+    }).catch(function () { /* 离线 / CORS / 网络异常时静默，不打扰本地使用 */ });
+  }
+
+  // 只读同步：拉取云端 ssq-data.js → 写入浏览器缓存。绝不修改本地 ssq-data.js。
+  async function applyRemoteUpdate() {
+    if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    btnBusy = true;
+    setUpdateUI(true, 12, '正在获取云端最新数据…');
+    try {
+      var res = await fetchWithTimeout(REMOTE_DATA_URL + '?t=' + Date.now(), 20000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var text = await res.text();
+      var rows = Shared.parseDataFileText(text);
+      Shared.assertRows(rows, { min: 100 });
+      var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
+      var newLatest = String((rows[0] && rows[0][0]) || '');
+      if (!newLatest || newLatest <= curLatest) {
+        remotePending = null;
+        toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '）', true);
+        return;
+      }
+      var now = Date.now();
+      setData(rows, { source: 'remote', sourceName: '云端最新数据', fetchedAt: now });
+      writeCache(rows, now);
+      remotePending = null;
+      toast('✅ 已更新至第 ' + rows[0][0] + ' 期（' + rows[0][1] + '），共 ' + rows.length +
+        ' 期。已写入浏览器缓存，本地 ssq-data.js 未修改', true);
+    } catch (e) {
+      toast('❌ 获取云端数据失败：' + e.message + '。本地数据未受影响', false);
+    } finally {
+      btnBusy = false;
+      setUpdateUI(false);
+    }
+  }
+
   // 应用自动检查已抓到的数据（不再重复加载；避免二次请求失败导致点了没反应）
   function applyPendingUpdate() {
     var p = pendingUpdate;
@@ -252,6 +327,8 @@
 
   async function doUpdate() {
     if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    // file:// 没有本地服务器，不能写盘；改为只读同步云端数据。
+    if (location.protocol === 'file:') { await applyRemoteUpdate(); return; }
     if (pendingUpdate && Date.now() - pendingUpdate.at < 120000) {
       applyPendingUpdate();
       return;
@@ -282,16 +359,18 @@
   function doReset() {
     clearCache();
     pendingUpdate = null;
+    remotePending = null;
     setData(INITIAL_RAW, { source: 'builtin', fetchedAt: null });
     toast('已恢复 ssq-data.js 内置数据（' + INITIAL_RAW.length + ' 期）', true);
   }
 
   function updateChip() {
     var m = state.meta, rows = state.rows;
-    var shortName = m.source === 'repo' ? '仓库同步' : m.source === 'cache' ? '本地缓存' : '内置数据';
+    var shortName = m.source === 'repo' ? '仓库同步' :
+      m.source === 'remote' ? '云端最新' : m.source === 'cache' ? '本地缓存' : '内置数据';
     var chip = $('dataChip');
     chip.textContent = shortName + ' · ' + rows.length + ' 期';
-    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'repo' ? 'online' : ''));
+    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'repo' || m.source === 'remote') ? 'online' : '');
     chip.title = '数据来源：' + shortName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
       (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史') +
@@ -301,7 +380,9 @@
   function updateDataSourceHint() {
     var btn = $('btnUpdate');
     if (!btn) return;
-    btn.title = '从同源 ssq-data.js 同步 GitHub Actions 最新生成的数据';
+    btn.title = location.protocol === 'file:'
+      ? '本地文件模式：只读检查云端最新数据，点击后写入浏览器缓存，不修改本地 ssq-data.js'
+      : '从同源 ssq-data.js 同步 GitHub Actions 最新生成的数据';
   }
 
   // ---------- 数据 / 统计范围 ----------
@@ -1704,7 +1785,8 @@
 
     // 静默检查仓库里是否已有更新版本（GitHub Actions 生成的 ssq-data.js）
     function autoCheckNew() {
-      if (location.protocol === 'file:') return;
+      // 本地文件模式没有服务器代理，只读对比云端 latest.json；发现新数据只提醒，不写盘。
+      if (location.protocol === 'file:') { checkRemoteLatest(); return; }
       if (state.meta.source === 'cache' && state.meta.fetchedAt && Date.now() - state.meta.fetchedAt < 3600 * 1000) return;
       loadLatestDataJs().then(function (latest) {
         var curLatest = String((state.rows[0] && state.rows[0][0]) || '');

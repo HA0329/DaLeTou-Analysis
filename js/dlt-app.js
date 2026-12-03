@@ -36,6 +36,8 @@
   var btnBusy = false;
   // 自动检查已抓到的数据：点击提示时直接应用，避免二次请求导致「点了没反应」
   var pendingUpdate = null;
+  // file:// 模式下的云端版本提醒：只记住期号，点击时再拉完整数据（不写本地文件）
+  var remotePending = null;
   var selNum = null;   // 当前选中的号码 {zone, num}
   var lastPicks = null;
   var predMethod = 'ensemble';
@@ -179,6 +181,12 @@
     ? (location.protocol === 'file:' ? 'http://127.0.0.1:8123' : location.origin) + '/save-data'
     : null;
 
+  // 本地文件（file://）只读检查用的云端地址：GitHub Pages 已开启 CORS。
+  // 页面绝不写本地 data.js；点击「立即更新」只把新数据放进浏览器缓存。
+  var REMOTE_BASE = 'https://ha0329.github.io/DaLeTou-Analysis/';
+  var REMOTE_LATEST_URL = REMOTE_BASE + 'latest.json';
+  var REMOTE_DATA_URL = REMOTE_BASE + 'data.js';
+
   function setUpdateUI(running, pct, text) {
     var btn = $('btnUpdate');
     btn.disabled = running;
@@ -248,6 +256,73 @@
     });
   }
 
+  // file:// 专用：只读检查云端 latest.json，不拉完整数据、不写本地文件。
+  function fetchWithTimeout(url, ms) {
+    if (typeof AbortController === 'undefined') return fetch(url, { cache: 'no-store' });
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, ms);
+    return fetch(url, { cache: 'no-store', signal: ctrl.signal }).then(function (res) {
+      clearTimeout(timer);
+      return res;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function checkRemoteLatest() {
+    return fetchWithTimeout(REMOTE_LATEST_URL + '?t=' + Date.now(), 12000).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (manifest) {
+      var info = manifest && manifest.dlt;
+      if (!info || !info.latest) return;
+      var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
+      var newLatest = String(info.latest);
+      if (!newLatest || newLatest <= curLatest) return;
+      remotePending = {
+        latest: newLatest,
+        latestDate: String(info.latestDate || ''),
+        count: Number(info.count) || 0,
+        at: Date.now()
+      };
+      toast('发现新数据（云端已更新至第 ' + newLatest + ' 期）', null,
+        { label: '立即更新', onClick: applyRemoteUpdate });
+    }).catch(function () { /* 离线 / CORS / 网络异常时静默，不打扰本地使用 */ });
+  }
+
+  // 只读同步：拉取云端 data.js → 写入浏览器缓存。绝不修改本地 data.js。
+  async function applyRemoteUpdate() {
+    if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    btnBusy = true;
+    setUpdateUI(true, 12, '正在获取云端最新数据…');
+    try {
+      var res = await fetchWithTimeout(REMOTE_DATA_URL + '?t=' + Date.now(), 20000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var text = await res.text();
+      var rows = Shared.parseDataFileText(text);
+      Shared.assertRows(rows, { min: 100 });
+      var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
+      var newLatest = String((rows[0] && rows[0][0]) || '');
+      if (!newLatest || newLatest <= curLatest) {
+        remotePending = null;
+        toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '）', true);
+        return;
+      }
+      var now = Date.now();
+      setData(rows, { source: 'remote', sourceName: '云端最新数据', fetchedAt: now });
+      writeCache(rows, now);
+      remotePending = null;
+      toast('✅ 已更新至第 ' + rows[0][0] + ' 期（' + rows[0][1] + '），共 ' + rows.length +
+        ' 期。已写入浏览器缓存，本地 data.js 未修改', true);
+    } catch (e) {
+      toast('❌ 获取云端数据失败：' + e.message + '。本地数据未受影响', false);
+    } finally {
+      btnBusy = false;
+      setUpdateUI(false);
+    }
+  }
+
   // 应用自动检查已抓到的数据（不再重复请求；数据源瞬时失败时也能立即更新）
   function applyPendingUpdate() {
     var p = pendingUpdate;
@@ -290,6 +365,8 @@
 
   async function doUpdate() {
     if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
+    // file:// 没有本地服务器，不能写盘、也不应请求 127.0.0.1；改为只读同步云端数据。
+    if (location.protocol === 'file:') { await applyRemoteUpdate(); return; }
     if (pendingUpdate && Date.now() - pendingUpdate.at < 120000) {
       applyPendingUpdate();
       return;
@@ -379,6 +456,7 @@
   function doReset() {
     clearCache();
     pendingUpdate = null;
+    remotePending = null;
     setData(INITIAL_RAW, { source: 'builtin', fetchedAt: null });
     toast('已恢复 data.js 内置数据（' + INITIAL_RAW.length + ' 期，可在联网时点「🔄 在线更新」获取最新）', true);
   }
@@ -386,13 +464,15 @@
   function updateChip() {
     var m = state.meta, rows = state.rows;
     var srcName = m.source === 'online' ? (m.sourceName || '官网实时') :
-      m.source === 'repo' ? '仓库同步' : m.source === 'cache' ? '本地缓存' : '内置数据';
+      m.source === 'repo' ? '仓库同步' : m.source === 'remote' ? '云端最新数据' :
+      m.source === 'cache' ? '本地缓存' : '内置数据';
     var shortName = m.source === 'online'
       ? (/中彩/.test(m.sourceName || '') ? '中彩网' : '官网实时')
-      : (m.source === 'repo' ? '仓库同步' : m.source === 'cache' ? '本地缓存' : '内置数据');
+      : (m.source === 'repo' ? '仓库同步' : m.source === 'remote' ? '云端最新' :
+        m.source === 'cache' ? '本地缓存' : '内置数据');
     var chip = $('dataChip');
     chip.textContent = shortName + ' · ' + rows.length + ' 期';
-    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo') ? 'online' : '');
+    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo' || m.source === 'remote') ? 'online' : '');
     chip.title = '数据来源：' + srcName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
       (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史') +
@@ -403,9 +483,13 @@
   function updateDataSourceHint() {
     var btn = $('btnUpdate');
     if (!btn) return;
-    btn.title = IS_LOCAL
-      ? '经本地服务器代理，按「体彩官网 → 中彩网」顺序自动降级增量拉取最新开奖'
-      : '按「体彩官网 → 中彩网」顺序自动降级增量拉取；失败时改用仓库已同步数据';
+    if (location.protocol === 'file:') {
+      btn.title = '本地文件模式：只读检查云端最新数据，点击后写入浏览器缓存，不修改本地 data.js';
+    } else if (IS_LOCAL) {
+      btn.title = '经本地服务器代理，按「体彩官网 → 中彩网」顺序自动降级增量拉取最新开奖';
+    } else {
+      btn.title = '按「体彩官网 → 中彩网」顺序自动降级增量拉取；失败时改用仓库已同步数据';
+    }
   }
 
   // ---------- 数据 / 统计范围 ----------
@@ -1899,7 +1983,8 @@
 
     // 静默检查新数据：优先直连官网查最新一页；官网不可用再退回对比仓库 data.js
     function autoCheckNew() {
-      if (location.protocol === 'file:') return;
+      // 本地文件模式没有服务器代理，只读对比云端 latest.json；发现新数据只提醒，不写盘。
+      if (location.protocol === 'file:') { checkRemoteLatest(); return; }
       // 缓存很新时才跳过；若已错过最新一期开奖，则必须继续检查，避免看不到新开奖
       if (state.meta.source === 'cache' && state.meta.fetchedAt && Date.now() - state.meta.fetchedAt < 3600 * 1000) return;
       var pv = Shared.prevDrawInfo ? Shared.prevDrawInfo() : null;
