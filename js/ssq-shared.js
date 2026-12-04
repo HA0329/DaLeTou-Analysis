@@ -35,7 +35,7 @@
   var PRIZE_COND = { 1: '6+1', 2: '6+0', 3: '5+1', 4: '5+0 / 4+1', 5: '4+0 / 3+1', 6: '2+1 / 1+1 / 0+1' };
   // 特别规定期间的福运奖：奖池 ≥15 亿时启动，3+0 单注 5 元，奖池 <3 亿后停止。
   // 是否启用必须以当期开奖公告是否列出「福运奖」为准，不能只看当前奖池。
-  var FUYUN = { level: 7, name: '福运奖', cond: '3+0', base: 5 };
+  var FUYUN = { level: 7, name: '福运奖', cond: '3+0', base: 5, start: 1500000000, stop: 300000000 };
 
   function prizeLevelByHit(mF, mB) { return PRIZE_PREFIX[mF + '+' + mB] || 0; }
   function prizeFixedMoney(level) { return level >= 3 ? PRIZE_BASE[level] : 0; }
@@ -91,6 +91,52 @@
       }
     }
     return null;
+  }
+
+  // ---------- 最新一期 / 指定期次的统一上下文 ----------
+  // 奖池时点口径集中在此：开奖前奖池 = 上一期开奖后滚存；
+  // 开奖后奖池 = 下一期开奖前奖池。福运奖是否执行以当期公告是否列出为准。
+  function findDrawIndex(rows, ref) {
+    if (!rows || !rows.length) return -1;
+    if (typeof ref === 'number') return ref >= 0 && ref < rows.length ? ref : -1;
+    var issue = ref && typeof ref === 'object' ? ref[0] : ref;
+    issue = String(issue == null ? '' : issue);
+    for (var i = 0; i < rows.length; i++) if (String(rows[i][0]) === issue) return i;
+    return -1;
+  }
+
+  function buildDrawContext(rows, ref, meta) {
+    var idx = findDrawIndex(rows, ref);
+    if (idx < 0) return null;
+    var draw = rows[idx];
+    var prev = idx + 1 < rows.length ? rows[idx + 1] : draw;
+    var afterPool = Number(draw[4]) || 0;
+    var prePool = Number(prev[4]);
+    if (!isFinite(prePool) || prePool <= 0) prePool = afterPool;
+    var issue = String(draw[0] == null ? '' : draw[0]);
+    var prizes = Array.isArray(draw[6]) ? draw[6] : [];
+    var fuyun = prizes.some(function (p) { return String(p[0]).indexOf('福运奖') >= 0; });
+    var nextFuyun = fuyun ? afterPool >= FUYUN.stop : afterPool >= FUYUN.start;
+    var fuyunReason = fuyun
+      ? (afterPool >= FUYUN.stop ? '本期已执行，开奖后奖池仍≥3亿元，下一期继续执行' : '本期已执行，但开奖后奖池<3亿元，下一期停止')
+      : (afterPool >= FUYUN.start ? '开奖后奖池≥15亿元，下一期启动' : '开奖后奖池<15亿元，下一期不启动');
+    return {
+      draw: draw, latest: draw, prev: prev,
+      issue: issue, date: draw[1],
+      nextIssue: /^\d+$/.test(issue) ? String(Number(issue) + 1) : '',
+      prePool: prePool, afterPool: afterPool,
+      sales: Number(draw[5]) || 0,
+      prizes: prizes,
+      fuyun: fuyun,
+      nextFuyun: nextFuyun,
+      fuyunReason: fuyunReason,
+      generatedAt: meta && meta.generatedAt ? meta.generatedAt : '',
+      fetchedAt: meta && meta.fetchedAt ? meta.fetchedAt : null
+    };
+  }
+
+  function buildLatestContext(rows, meta) {
+    return buildDrawContext(rows, 0, meta);
   }
 
   // ---------- 可复现随机数 ----------
@@ -284,6 +330,7 @@
     PRIZE_PREFIX: PRIZE_PREFIX, PRIZE_BASE: PRIZE_BASE,
     PRIZE_NAME: PRIZE_NAME, PRIZE_COND: PRIZE_COND,
     FUYUN: FUYUN,
+    buildDrawContext: buildDrawContext, buildLatestContext: buildLatestContext,
     prizeLevelByHit: prizeLevelByHit, prizeFixedMoney: prizeFixedMoney,
     pad2: pad2, esc: esc,
     fmtPct: fmtPct, fmtYi: fmtYi, fmtMoney: fmtMoney, fmtNum: fmtNum,

@@ -93,6 +93,46 @@
     return null;
   }
 
+  // ---------- 最新一期 / 指定期次的统一上下文 ----------
+  // 所有奖池时点口径集中在此：开奖前奖池 = 上一期开奖后滚存；
+  // 开奖后奖池 = 下一期开奖前奖池。避免 hero / 概览 / 公告 / 中奖查询各算一套。
+  function findDrawIndex(rows, ref) {
+    if (!rows || !rows.length) return -1;
+    if (typeof ref === 'number') return ref >= 0 && ref < rows.length ? ref : -1;
+    var issue = ref && typeof ref === 'object' ? ref[0] : ref;
+    issue = String(issue == null ? '' : issue);
+    for (var i = 0; i < rows.length; i++) if (String(rows[i][0]) === issue) return i;
+    return -1;
+  }
+
+  function buildDrawContext(rows, ref, meta) {
+    var idx = findDrawIndex(rows, ref);
+    if (idx < 0) return null;
+    var draw = rows[idx];
+    var prev = idx + 1 < rows.length ? rows[idx + 1] : draw;
+    var afterPool = Number(draw[4]) || 0;
+    var prePool = Number(prev[4]);
+    if (!isFinite(prePool) || prePool <= 0) prePool = afterPool;
+    var issue = String(draw[0] == null ? '' : draw[0]);
+    var isNewRule = String(draw[1]) >= NEW_RULE_DATE;
+    return {
+      draw: draw, latest: draw, prev: prev,
+      issue: issue, date: draw[1],
+      nextIssue: /^\d+$/.test(issue) ? String(Number(issue) + 1) : '',
+      prePool: prePool, afterPool: afterPool,
+      sales: Number(draw[5]) || 0,
+      isNewRule: isNewRule,
+      upgraded: isNewRule && prePool >= EIGHT_YI,
+      nextUpgraded: afterPool >= EIGHT_YI,
+      generatedAt: meta && meta.generatedAt ? meta.generatedAt : '',
+      fetchedAt: meta && meta.fetchedAt ? meta.fetchedAt : null
+    };
+  }
+
+  function buildLatestContext(rows, meta) {
+    return buildDrawContext(rows, 0, meta);
+  }
+
   // ---------- 可复现随机数（回测/模拟选号需要稳定的结果） ----------
   // mulberry32：32 位种子 → [0,1) 均匀随机，速度快、周期足够统计使用
   function mulberry32(seed) {
@@ -327,6 +367,7 @@
     fmtDate: fmtDate, weekdayName: weekdayName,
     isDrawDay: isDrawDay, nextDrawInfo: nextDrawInfo, prevDrawInfo: prevDrawInfo,
     mulberry32: mulberry32, sampleUniform: sampleUniform, sampleWeighted: sampleWeighted, comb: comb,
+    buildDrawContext: buildDrawContext, buildLatestContext: buildLatestContext,
     toRow: toRow, assertRows: assertRows, mergeRows: mergeRows,
     dataFileContent: dataFileContent, parseDataFileText: parseDataFileText, parseDataMetaText: parseDataMetaText,
     parseNumsInput: parseNumsInput, buildCsv: buildCsv

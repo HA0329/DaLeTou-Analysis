@@ -53,17 +53,11 @@
   }
   function saveStore(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 忽略 */ } }
 
-  // 找出目标期次的记录；并给出「开奖前奖池」（决定固定奖档位）
+  // 找出目标期次；奖池时点与档位统一由 DltShared.buildDrawContext 计算
   function locate(rows, term) {
-    var idx = 0;
-    if (term) {
-      idx = -1;
-      for (var i = 0; i < rows.length; i++) if (rows[i][0] === term) { idx = i; break; }
-      if (idx < 0) throw new Error('未找到期号 ' + term + '，请检查期号是否正确');
-    }
-    var draw = rows[idx];
-    var prePool = idx + 1 < rows.length ? (Number(rows[idx + 1][4]) || 0) : (Number(draw[4]) || 0);
-    return { draw: draw, prePool: prePool };
+    var ctx = Shared.buildDrawContext(rows, term || 0);
+    if (!ctx) throw new Error('未找到期号 ' + term + '，请检查期号是否正确');
+    return { draw: ctx.draw, prePool: ctx.prePool, ctx: ctx };
   }
 
   function doCheck() {
@@ -76,11 +70,12 @@
       var term = $('ckTerm').value.trim();
       var append = $('ckAppend').checked;
       var loc = locate(rows, term);
+      var ctx = loc.ctx;
       var draw = loc.draw, FD = draw[2], BD = draw[3];
-      var pool = Number(draw[4]) || 0, sales = Number(draw[5]) || 0, prizes = draw[6] || [];
-      var upgraded = loc.prePool >= Shared.EIGHT_YI;
-      var isNewRule = String(draw[1]) >= Shared.NEW_RULE_DATE;
-      var nextIssue = String(Number(draw[0]) + 1);
+      var pool = ctx.afterPool, sales = ctx.sales, prizes = draw[6] || [];
+      var upgraded = ctx.upgraded;
+      var isNewRule = ctx.isNewRule;
+      var nextIssue = ctx.nextIssue;
 
       var res = countByLevel(F, B, FD, BD, upgraded && isNewRule);
       var hitF = res.hitF, hitB = res.hitB, mF = res.mF, mB = res.mB;
@@ -93,8 +88,8 @@
         FD.map(pad2).join(' ') + ' <span class="ck-sep">+</span> ' + BD.map(pad2).join(' ') + '</p>';
       html += '<p>你的前区命中 <b class="ck-hit">' + mF + '</b> 个：' + (hitF.length ? hitF.map(pad2).join(' ') : '—') +
         '；后区命中 <b class="ck-hit">' + mB + '</b> 个：' + (hitB.length ? hitB.map(pad2).join(' ') : '—') + '</p>';
-      if (loc.prePool || pool || sales) {
-        html += '<p class="dim">该期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 ' + (loc.prePool / 1e8).toFixed(2) + ' 亿元' +
+      if (ctx.prePool || pool || sales) {
+        html += '<p class="dim">该期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 ' + (ctx.prePool / 1e8).toFixed(2) + ' 亿元' +
           (isNewRule ? (upgraded ? '（≥8亿，固定奖按升级档兑付）' : '（&lt;8亿，按基本档兑付）') : '') +
           (pool ? '；开奖后滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元，即第 ' + nextIssue + ' 期开奖前奖池' +
             (isNewRule ? (pool >= Shared.EIGHT_YI ? '（≥8亿，按升级档）' : '（&lt;8亿，按基本档）') : '') : '') +

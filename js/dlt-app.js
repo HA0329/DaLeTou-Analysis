@@ -101,6 +101,14 @@
     var d = new Date(ts);
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
+  // 「数据更新于」角标：优先用数据文件 generatedAt，其次用本次拉取时间
+  function dataUpdateLabel() {
+    var m = state.meta || {};
+    var raw = m.generatedAt || m.fetchedAt || (window.DATA_META && window.DATA_META.generatedAt);
+    if (!raw) return '—';
+    var ts = typeof raw === 'number' ? raw : new Date(raw).getTime();
+    return isNaN(ts) ? '—' : fmtTime(ts).slice(5);
+  }
   function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 忽略配额/隐私模式 */ } }
   function recall(key, fallback) {
     try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; }
@@ -475,7 +483,7 @@
       : (m.source === 'repo' ? '仓库同步' : m.source === 'remote' ? '云端最新' :
         m.source === 'cache' ? '本地缓存' : '内置数据');
     var chip = $('dataChip');
-    chip.textContent = shortName + ' · ' + rows.length + ' 期';
+    chip.textContent = shortName + ' · ' + rows.length + ' 期' + (dataUpdateLabel() !== '—' ? ' · 更新 ' + dataUpdateLabel() : '');
     chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo' || m.source === 'remote') ? 'online' : '');
     chip.title = '数据来源：' + srcName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
@@ -530,7 +538,10 @@
     var fmax = S.frontOmit.reduce(function (a, b) { return b.curOmit > a.curOmit ? b : a; });
     var bmax = S.backOmit.reduce(function (a, b) { return b.curOmit > a.curOmit ? b : a; });
     var poolVals = state.rows.slice(0, S.n).map(function (d) { return Number(d[4]) || 0; }).filter(function (v) { return v > 0; });
-    var curPool = Number(state.rows[0][4]) || 0;
+    var latestCtx = Shared.buildLatestContext(state.rows, state.meta);
+    var curPool = latestCtx ? latestCtx.afterPool : 0;
+    var nextIssue = latestCtx ? latestCtx.nextIssue : '';
+    var nextUpgraded = latestCtx ? latestCtx.nextUpgraded : false;
 
     var cards = [
       { k: '数据总期数', v: state.rows.length + ' 期', s: '第 ' + state.rows[state.rows.length - 1][0] + ' 期 至 第 ' + state.rows[0][0] + ' 期' },
@@ -541,7 +552,7 @@
       { k: '前区热号 TOP3', v: balls(hot3f.map(function (x) { return x.num; }), 'f'), s: '分别出现 ' + hot3f.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '后区热号 TOP3', v: balls(hot3b.map(function (x) { return x.num; }), 'b'), s: '分别出现 ' + hot3b.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '当前遗漏最大', v: ball(fmax.num, 'f', true) + ' ' + ball(bmax.num, 'b', true), s: '前区 ' + fmax.num + ' 已 ' + fmax.curOmit + ' 期未出，后区 ' + bmax.num + ' 已 ' + bmax.curOmit + ' 期未出' },
-      { k: '当前奖池（上期开奖后）', v: curPool ? fmtYi(curPool) : '—', s: curPool ? ('第 ' + (Number(state.rows[0][0]) + 1) + ' 期开奖前奖池；' + (curPool >= EIGHT_YI ? '≥8亿，固定奖按升级档' : '&lt;8亿，固定奖按基本档')) : '暂无奖池数据', cls: curPool >= EIGHT_YI ? 'big' : '' },
+      { k: '当前奖池（上期开奖后）', v: curPool ? fmtYi(curPool) : '—', s: curPool ? ('第 ' + nextIssue + ' 期开奖前奖池；' + (nextUpgraded ? '≥8亿，固定奖按升级档' : '&lt;8亿，固定奖按基本档')) : '暂无奖池数据', cls: nextUpgraded ? 'big' : '' },
       { k: '范围内最高奖池', v: poolVals.length ? fmtYi(Math.max.apply(null, poolVals)) : '—', s: poolVals.length ? '平均 ' + fmtYi(poolVals.reduce(function (a, c) { return a + c; }, 0) / poolVals.length) : '暂无奖池数据' }
     ];
     $('overview').innerHTML = cards.map(function (c) {
@@ -578,21 +589,13 @@
     countdownTimer = setInterval(tick, 1000);
   }
 
-  // 开奖前奖池 = 上一期开奖后滚存（决定固定奖档位）
-  function prePoolOf(draw) {
-    var rows = state.rows;
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i][0] === draw[0]) return i + 1 < rows.length ? (Number(rows[i + 1][4]) || 0) : (Number(draw[4]) || 0);
-    }
-    return Number(draw[4]) || 0;
-  }
-
   function buildAnnounceHTML(draw, extra) {
     var prizes = draw[6] || [];
-    var pre = prePoolOf(draw);
-    var after = Number(draw[4]) || 0;
-    var isNewRule = String(draw[1]) >= Shared.NEW_RULE_DATE;
-    var upgraded = isNewRule && pre >= EIGHT_YI;
+    var ctx = Shared.buildDrawContext(state.rows, draw[0], state.meta);
+    var pre = ctx ? ctx.prePool : (Number(draw[4]) || 0);
+    var after = ctx ? ctx.afterPool : (Number(draw[4]) || 0);
+    var isNewRule = ctx ? ctx.isNewRule : String(draw[1]) >= Shared.NEW_RULE_DATE;
+    var upgraded = ctx ? ctx.upgraded : (isNewRule && pre >= EIGHT_YI);
     if (!prizes.length) {
       return '<p class="rules-note">该期开奖公告数据缺失（data.js 未包含），请点击顶部「🔄 在线更新」获取完整公告。</p>';
     }
@@ -610,8 +613,8 @@
         '</td><td>' + fmtNum(sub) + ' 元</td>' + (extra ? '<td class="dim hide-sm">' + note + '</td>' : '') + '</tr>';
     });
     html += '<tr class="tt"><td>合计</td><td>' + fmtNum(totalCount) + ' 注</td><td>—</td><td>' + fmtNum(totalMoney) + ' 元</td>' + (extra ? '<td class="hide-sm"></td>' : '') + '</tr></tbody></table></div>';
-    var nextIssue = String(Number(draw[0]) + 1);
-    var nextUpgraded = after >= EIGHT_YI;
+    var nextIssue = ctx ? ctx.nextIssue : String(Number(draw[0]) + 1);
+    var nextUpgraded = ctx ? ctx.nextUpgraded : after >= EIGHT_YI;
     var note;
     if (isNewRule) {
       note = '本期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 = 上期开奖后滚存 ' + fmtYi(pre) + '，' +
@@ -639,12 +642,14 @@
   function buildHero() {
     var latestEl = $('heroLatest'), statsEl = $('heroStats');
     if (!latestEl && !statsEl) return;
-    var last = SAll.lastDraw;
+    var latestCtx = Shared.buildLatestContext(state.rows, state.meta);
+    var last = latestCtx ? latestCtx.latest : SAll.lastDraw;
     var prev = SAll.chrono[SAll.chrono.length - 2];
     var repeat = prev ? last[2].filter(function (n) { return prev[2].indexOf(n) >= 0; }) : [];
     var prize1 = null;
     (last[6] || []).forEach(function (p) { if (p[0] === '一等奖') prize1 = p; });
-    var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
+    var pool = latestCtx ? latestCtx.afterPool : (Number(last[4]) || 0);
+    var sales = latestCtx ? latestCtx.sales : (Number(last[5]) || 0);
     var fb = last[2].map(function (n) { return ball(n, 'f', false, numStatTitle('f', n)); }).join('');
     var bb = last[3].map(function (n) { return ball(n, 'b', false, numStatTitle('b', n)); }).join('');
     if (latestEl) latestEl.innerHTML =
@@ -663,15 +668,17 @@
       '<div><dt>覆盖期数</dt><dd>' + SAll.n + '<small>期</small></dd></div>' +
       '<div><dt>时间跨度</dt><dd>' + years + '<small>年</small></dd></div>' +
       '<div><dt>最新开奖</dt><dd style="font-size:15px;">' + last[1] + '</dd></div>' +
+      '<div><dt>数据更新</dt><dd style="font-size:14px;">' + esc(dataUpdateLabel()) + '</dd></div>' +
       '<div><dt>数据源</dt><dd style="font-size:14px;">' + esc(currentSourceLabel()) + '</dd></div>';
     var next = Shared.nextDrawInfo();
     startCountdown(next);
   }
 
   function buildLatest() {
-    var last = SAll.lastDraw;
+    var latestCtx = Shared.buildLatestContext(state.rows, state.meta);
+    var last = latestCtx ? latestCtx.latest : SAll.lastDraw;
     $('heroSub').textContent = '覆盖第 ' + SAll.firstDraw[0] + ' 期至第 ' + last[0] + ' 期，共 ' + SAll.n +
-      ' 期开奖。频率、遗漏、回补、共现与回测全部在浏览器本地计算，数据来源可追溯。';
+      ' 期开奖。频率、遗漏、回补、共现与回测全部在浏览器本地计算，数据来源可追溯。' + (dataUpdateLabel() !== '—' ? '　·　数据更新 ' + dataUpdateLabel() + '。' : '');
     var fb = last[2].map(function (n) { return ball(n, 'f', false, numStatTitle('f', n)); }).join('');
     var bb = last[3].map(function (n) { return ball(n, 'b', false, numStatTitle('b', n)); }).join('');
     $('latestDraw').innerHTML =
@@ -682,13 +689,14 @@
       copyText('第 ' + last[0] + ' 期（' + last[1] + '）：前区 ' + last[2].map(pad2).join(' ') + ' 后区 ' + last[3].map(pad2).join(' '), '已复制最新开奖号码');
     });
 
-    var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
-    var upgraded = pool >= EIGHT_YI;
+    var pool = latestCtx ? latestCtx.afterPool : (Number(last[4]) || 0);
+    var sales = latestCtx ? latestCtx.sales : (Number(last[5]) || 0);
+    var nextUpgraded = latestCtx ? latestCtx.nextUpgraded : (pool >= EIGHT_YI);
     var next = Shared.nextDrawInfo();
-    var nextIssue = String(Number(last[0]) + 1);
+    var nextIssue = latestCtx ? latestCtx.nextIssue : String(Number(last[0]) + 1);
     $('latestExtra').innerHTML =
-      '<div class="lex' + (upgraded ? ' up' : '') + '"><div class="k">💰 本期开奖后奖池</div><div class="v' + (upgraded ? ' big' : '') + '">' +
-      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (pool ? ('= 第 ' + nextIssue + ' 期开奖前奖池；' + (upgraded ? '≥8亿，下一期固定奖按升级档' : '&lt;8亿，下一期固定奖按基本档')) : '暂无奖池数据') + '</div></div>' +
+      '<div class="lex' + (nextUpgraded ? ' up' : '') + '"><div class="k">💰 本期开奖后奖池</div><div class="v' + (nextUpgraded ? ' big' : '') + '">' +
+      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (pool ? ('= 第 ' + nextIssue + ' 期开奖前奖池；' + (nextUpgraded ? '≥8亿，下一期固定奖按升级档' : '&lt;8亿，下一期固定奖按基本档')) : '暂无奖池数据') + '</div></div>' +
       '<div class="lex"><div class="k">本期销量</div><div class="v">' + (sales ? fmtYi(sales) : '—') + '</div><div class="s">' + (sales ? fmtNum(sales) + ' 元' : '早期数据未公布销量') + '</div></div>' +
       '<div class="lex warm"><div class="k">下一期预计</div><div class="v">第 ' + nextIssue + ' 期</div><div class="s">' + (next ? next.label : '') + ' 21:25 开奖</div></div>' +
       '<div class="lex warm"><div class="k">⏳ 距下次开奖</div><div class="v countdown" id="countdown">计算中…</div><div class="s" id="countdownSub"></div></div>';
@@ -721,10 +729,11 @@
     var min = valid.length ? Math.min.apply(null, valid) : 0;
     var avg = valid.length ? valid.reduce(function (a, c) { return a + c; }, 0) / valid.length : 0;
     var over8 = valid.filter(function (v) { return v >= EIGHT_YI; }).length;
-    var cur = pools[0] || 0;
+    var latestCtx = Shared.buildLatestContext(state.rows, state.meta);
+    var cur = latestCtx ? latestCtx.afterPool : (pools[0] || 0);
     var salesVals = state.rows.slice(0, S.n).map(function (d) { return Number(d[5]) || 0; }).filter(function (v) { return v > 0; });
     $('poolCards').innerHTML = [
-      { k: '当前奖池（最新一期开奖后）', v: cur ? fmtYi(cur) : '—', s: '第 ' + state.rows[0][0] + ' 期开奖后滚存', cls: cur >= EIGHT_YI ? 'big' : '' },
+      { k: '当前奖池（最新一期开奖后）', v: cur ? fmtYi(cur) : '—', s: cur && latestCtx ? '第 ' + latestCtx.nextIssue + ' 期开奖前奖池' : '暂无奖池数据', cls: cur >= EIGHT_YI ? 'big' : '' },
       { k: '范围内最高奖池', v: fmtYi(max), s: '最低 ' + fmtYi(min) + '，平均 ' + fmtYi(avg), cls: 'big' },
       { k: '奖池 ≥ 8亿 的期数', v: over8 + ' 期', s: valid.length ? '占 ' + pct(over8 / valid.length) + '（范围内）' : '—', cls: 'good' },
       { k: '平均单期销量', v: salesVals.length ? fmtYi(salesVals.reduce(function (a, c) { return a + c; }, 0) / salesVals.length) : '—', s: '共 ' + salesVals.length + ' 期有销量数据' }
