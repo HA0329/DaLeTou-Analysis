@@ -430,7 +430,7 @@
       { k: '红球热号 TOP3', v: balls(hot3f.map(function (x) { return x.num; }), 'f'), s: '分别出现 ' + hot3f.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '蓝球热号 TOP3', v: balls(hot3b.map(function (x) { return x.num; }), 'b'), s: '分别出现 ' + hot3b.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '当前遗漏最大', v: ball(fmax.num, 'f', true) + ' ' + ball(bmax.num, 'b', true), s: '红球 ' + fmax.num + ' 已 ' + fmax.curOmit + ' 期未出，蓝球 ' + bmax.num + ' 已 ' + bmax.curOmit + ' 期未出' },
-      { k: '当前奖池', v: curPool ? fmtYi(curPool) : '—', s: curPool ? '最新一期开奖后滚存' : '早期数据未公布奖池', cls: 'big' },
+      { k: '当前奖池（本期开奖后）', v: curPool ? fmtYi(curPool) : '—', s: curPool ? ('第 ' + (Number(state.rows[0][0]) + 1) + ' 期开奖前奖池') : '早期数据未公布奖池', cls: 'big' },
       { k: '范围内最高奖池', v: poolVals.length ? fmtYi(Math.max.apply(null, poolVals)) : '—', s: poolVals.length ? '平均 ' + fmtYi(poolVals.reduce(function (a, c) { return a + c; }, 0) / poolVals.length) : '暂无奖池数据' }
     ];
     $('overview').innerHTML = cards.map(function (c) {
@@ -470,6 +470,7 @@
   function buildAnnounceHTML(draw, extra) {
     var prizes = draw[6] || [];
     var after = Number(draw[4]) || 0;
+    var fuyun = prizes.some(function (p) { return String(p[0]).indexOf('福运奖') >= 0; });
     if (!prizes.length) {
       return '<p class="rules-note">该期开奖公告数据缺失（ssq-data.js 未包含），早期期次仅保留号码与日期。</p>';
     }
@@ -488,8 +489,19 @@
     });
     html += '<tr class="tt"><td>合计</td><td>' + fmtNum(totalCount) + ' 注</td><td>—</td><td>' + fmtNum(totalMoney) + ' 元</td>' + (extra ? '<td class="hide-sm"></td>' : '') + '</tr></tbody></table></div>';
     html += '<p class="rules-note">' +
-      (after ? '开奖后奖池滚存 ' + fmtYi(after) + '。' : '') +
-      '双色球：红球 33 选 6、蓝球 16 选 1；一、二等奖浮动，三至六等奖固定。金额以中国福利彩票官方公告为准。</p>';
+      (after && !extra ? '开奖后奖池滚存 ' + fmtYi(after) + '。' : '') +
+      '双色球：红球 33 选 6、蓝球 16 选 1；一、二等奖浮动，三至六等奖固定' +
+      (fuyun ? '；该期执行特别规定，福运奖 3+0 单注 5 元' : '') +
+      '。金额以中国福利彩票官方公告为准。</p>';
+    if (extra && after) {
+      var nextIssue = String(Number(draw[0]) + 1);
+      var nextFuyun = fuyun ? after >= 3e8 : after >= 15e8;
+      var reason = fuyun
+        ? (after >= 3e8 ? '本期已执行，开奖后奖池仍≥3亿元，下一期继续执行' : '本期已执行，但开奖后奖池<3亿元，下一期停止')
+        : (after >= 15e8 ? '开奖后奖池≥15亿元，下一期启动' : '开奖后奖池<15亿元，下一期不启动');
+      html += '<p class="rules-note">本期开奖后奖池 ' + fmtYi(after) + '，为下一期（第 ' + esc(nextIssue) + ' 期）开奖前奖池；福运奖' +
+        (nextFuyun ? '预计执行' : '预计未执行') + '（' + reason + '）。以中国福利彩票官网公告为准。</p>';
+    }
     return html;
   }
 
@@ -549,11 +561,12 @@
 
     var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
     var next = Shared.nextDrawInfo();
+    var nextIssue = String(Number(last[0]) + 1);
     $('latestExtra').innerHTML =
-      '<div class="lex"><div class="k">💰 当前奖池（开奖后滚存）</div><div class="v big">' +
-      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (pool ? '最新一期开奖后滚存' : '早期数据未公布奖池') + '</div></div>' +
+      '<div class="lex"><div class="k">💰 本期开奖后奖池</div><div class="v big">' +
+      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (pool ? ('= 第 ' + nextIssue + ' 期开奖前奖池') : '早期数据未公布奖池') + '</div></div>' +
       '<div class="lex"><div class="k">本期销量</div><div class="v">' + (sales ? fmtYi(sales) : '—') + '</div><div class="s">' + (sales ? fmtNum(sales) + ' 元' : '早期数据未公布销量') + '</div></div>' +
-      '<div class="lex warm"><div class="k">下一期预计</div><div class="v">第 ' + String(Number(last[0]) + 1) + ' 期</div><div class="s">' + (next ? next.label : '') + ' 21:15 开奖</div></div>' +
+      '<div class="lex warm"><div class="k">下一期预计</div><div class="v">第 ' + nextIssue + ' 期</div><div class="s">' + (next ? next.label : '') + ' 21:15 开奖</div></div>' +
       '<div class="lex warm"><div class="k">⏳ 距下次开奖</div><div class="v countdown" id="countdown">计算中…</div><div class="s" id="countdownSub"></div></div>';
     startCountdown(next);
     $('latestAnnounce').innerHTML = buildAnnounceHTML(last, true);
@@ -1204,15 +1217,16 @@
     if (!window.SsqCheck || !window.SSQ_CURRENT_ROWS || !window.SSQ_CURRENT_ROWS.length) { toast('数据尚未加载完成', false); return; }
     var rows = window.SSQ_CURRENT_ROWS;
     var draw = rows[0], FD = draw[2], BD = draw[3];
+    var fuyun = (draw[6] || []).some(function (p) { return String(p[0]).indexOf('福运奖') >= 0; });
     var totalWin = 0, lines = [];
     lastPicks.notes.forEach(function (nt, idx) {
-      var r = window.SsqCheck.countByLevel(nt.f, nt.b, FD, BD);
+      var r = window.SsqCheck.countByLevel(nt.f, nt.b, FD, BD, fuyun);
       var keys = Object.keys(r.stat).map(Number).sort(function (a, b) { return a - b; });
       var money = keys.reduce(function (a, lv) { return a + r.stat[lv].money; }, 0);
       totalWin += money;
       lines.push('<div class="pick-note"><span class="idx">' + PICK_LABELS[lastPicks.kind] + ' ' + (idx + 1) + '</span>' +
         balls(nt.f, 'f') + '<span style="margin:0 3px;color:var(--muted);">|</span>' + balls(nt.b, 'b') +
-        '<span class="pred-meta">' + (keys.length ? '中' + keys.map(function (lv) { return window.SsqCheck.RULES.NAME[lv]; }).join('、') : '未中奖') + (money ? ' · +' + money + ' 元' : '') + '</span></div>');
+        '<span class="pred-meta">' + (keys.length ? '中' + keys.map(function (lv) { return window.SsqCheck.levelName(lv); }).join('、') : '未中奖') + (money ? ' · +' + money + ' 元' : '') + '</span></div>');
     });
     var cost = lastPicks.notes.length * 2;
     var diff = totalWin - cost;
@@ -1363,7 +1377,7 @@
       html += '<tr style="background:var(--table-head);"><td style="font-weight:600;">纯随机基准</td><td>' + base.frontAvg.toFixed(3) + ' · ' + base.backAvg.toFixed(3) +
         '</td><td>' + pct(base.frontHit1, 1) + '</td><td>' + pct(base.winRate, 1) + '</td><td>' + base.avgPrize.toFixed(2) + ' 元</td><td>' + base.netExpect.toFixed(2) + ' 元</td><td>—</td></tr>';
       html += '<tr class="tt"><td colspan="7" class="dim" style="text-align:left;">回测样本：' + res.periods + ' 期 × 每期 ' + res.trials + ' 注 = ' + (res.periods * res.trials) +
-        ' 注（固定随机种子 ' + res.seed + '，结果可复现）；每期仅使用该期之前 ≥200 期历史数据；「近半 / 早半」为回测窗口前 / 后半段的中奖率；平均奖金按双色球固定奖估算，一/二等奖浮动不计。样本量有限，小幅偏差属正常波动。点击任意方法行可切换预测方法。</td></tr></tbody>';
+        ' 注（固定随机种子 ' + res.seed + '，结果可复现）；每期仅使用该期之前 ≥200 期历史数据；「近半 / 早半」为回测窗口前 / 后半段的中奖率；平均奖金按双色球常规 6 个固定奖估算（福运奖未计入），一/二等奖浮动不计。样本量有限，小幅偏差属正常波动。点击任意方法行可切换预测方法。</td></tr></tbody>';
       $('btTable').innerHTML = html;
       var h3 = $('btWrap').querySelector('h3');
       if (h3) h3.textContent = '历史回测 · 本次样本 ' + res.periods + ' 期 × ' + res.trials + ' 注/期 = ' + (res.periods * res.trials) + ' 注（固定种子 ' + res.seed + '，可复现；🏆 = 中奖率最高方法）';

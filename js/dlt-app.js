@@ -541,7 +541,7 @@
       { k: '前区热号 TOP3', v: balls(hot3f.map(function (x) { return x.num; }), 'f'), s: '分别出现 ' + hot3f.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '后区热号 TOP3', v: balls(hot3b.map(function (x) { return x.num; }), 'b'), s: '分别出现 ' + hot3b.map(function (x) { return x.count + ' 次'; }).join(' / ') },
       { k: '当前遗漏最大', v: ball(fmax.num, 'f', true) + ' ' + ball(bmax.num, 'b', true), s: '前区 ' + fmax.num + ' 已 ' + fmax.curOmit + ' 期未出，后区 ' + bmax.num + ' 已 ' + bmax.curOmit + ' 期未出' },
-      { k: '当前奖池', v: curPool ? fmtYi(curPool) : '—', s: (curPool >= EIGHT_YI ? '≥8亿：下期固定奖按升级档兑付' : '&lt;8亿：固定奖按基本档兑付'), cls: curPool >= EIGHT_YI ? 'big' : '' },
+      { k: '当前奖池（上期开奖后）', v: curPool ? fmtYi(curPool) : '—', s: curPool ? ('第 ' + (Number(state.rows[0][0]) + 1) + ' 期开奖前奖池；' + (curPool >= EIGHT_YI ? '≥8亿，固定奖按升级档' : '&lt;8亿，固定奖按基本档')) : '暂无奖池数据', cls: curPool >= EIGHT_YI ? 'big' : '' },
       { k: '范围内最高奖池', v: poolVals.length ? fmtYi(Math.max.apply(null, poolVals)) : '—', s: poolVals.length ? '平均 ' + fmtYi(poolVals.reduce(function (a, c) { return a + c; }, 0) / poolVals.length) : '暂无奖池数据' }
     ];
     $('overview').innerHTML = cards.map(function (c) {
@@ -610,10 +610,21 @@
         '</td><td>' + fmtNum(sub) + ' 元</td>' + (extra ? '<td class="dim hide-sm">' + note + '</td>' : '') + '</tr>';
     });
     html += '<tr class="tt"><td>合计</td><td>' + fmtNum(totalCount) + ' 注</td><td>—</td><td>' + fmtNum(totalMoney) + ' 元</td>' + (extra ? '<td class="hide-sm"></td>' : '') + '</tr></tbody></table></div>';
-    html += '<p class="rules-note">' + (isNewRule
-      ? (upgraded ? '该期开奖前奖池 ' + fmtYi(pre) + '（≥8亿），三至七等奖按升级档兑付。' : '该期开奖前奖池 ' + fmtYi(pre) + '（&lt;8亿），固定奖按基本档兑付。')
-      : '该期开奖早于 2026 新规施行日，奖级为当时的旧规则（9 奖级）。') +
-      (after ? '开奖后滚存 ' + fmtYi(after) + '。' : '') + '金额以中国体育彩票官网开奖公告为准。</p>';
+    var nextIssue = String(Number(draw[0]) + 1);
+    var nextUpgraded = after >= EIGHT_YI;
+    var note;
+    if (isNewRule) {
+      note = '本期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 = 上期开奖后滚存 ' + fmtYi(pre) + '，' +
+        (upgraded ? '≥8亿，本期三至七等奖按升级档兑付。' : '&lt;8亿，本期固定奖按基本档兑付。');
+      if (after) {
+        note += '本期开奖后滚存 ' + fmtYi(after) + '，即下一期（第 ' + esc(nextIssue) + ' 期）开奖前奖池，' +
+          (nextUpgraded ? '≥8亿，下一期按升级档。' : '&lt;8亿，下一期按基本档。');
+      }
+    } else {
+      note = '本期（第 ' + esc(draw[0]) + ' 期）开奖早于 2026 新规施行日，奖级为当时的旧规则（9 奖级）。' +
+        (after ? '本期开奖后滚存 ' + fmtYi(after) + '。' : '');
+    }
+    html += '<p class="rules-note">' + note + '金额以中国体育彩票官网开奖公告为准。</p>';
     return html;
   }
 
@@ -641,7 +652,7 @@
       '<div class="hl-balls">' + fb + '<span class="hl-divider"></span>' + bb + '</div>' +
       '<div class="hl-date">' + last[1] + ' · ' + Shared.weekdayName(last[1]) + ' · ' + (repeat.length ? '重号 ' + repeat.length + ' 个' : '无重号') + '</div>' +
       '<div class="hl-grid">' +
-        '<div><span>奖池滚存</span><b>' + (pool ? (pool / 1e8).toFixed(2) + '<small>亿</small>' : '—') + '</b></div>' +
+        '<div><span>本期开奖后奖池</span><b>' + (pool ? (pool / 1e8).toFixed(2) + '<small>亿</small>' : '—') + '</b></div>' +
         '<div><span>本期销量</span><b>' + (sales ? (sales / 1e8).toFixed(2) + '<small>亿</small>' : '—') + '</b></div>' +
         '<div><span>一等奖</span><b>' + (prize1 ? fmtNum(prize1[1]) + '<small>注</small>' : '—') + '</b></div>' +
       '</div>' +
@@ -674,11 +685,12 @@
     var pool = Number(last[4]) || 0, sales = Number(last[5]) || 0;
     var upgraded = pool >= EIGHT_YI;
     var next = Shared.nextDrawInfo();
+    var nextIssue = String(Number(last[0]) + 1);
     $('latestExtra').innerHTML =
-      '<div class="lex' + (upgraded ? ' up' : '') + '"><div class="k">💰 当前奖池（开奖后滚存）</div><div class="v' + (upgraded ? ' big' : '') + '">' +
-      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (upgraded ? '≥8亿：下一期固定奖按升级档兑付' : '&lt;8亿：下一期固定奖按基本档兑付') + '</div></div>' +
+      '<div class="lex' + (upgraded ? ' up' : '') + '"><div class="k">💰 本期开奖后奖池</div><div class="v' + (upgraded ? ' big' : '') + '">' +
+      (pool ? fmtYi(pool) : '—') + '</div><div class="s">' + (pool ? ('= 第 ' + nextIssue + ' 期开奖前奖池；' + (upgraded ? '≥8亿，下一期固定奖按升级档' : '&lt;8亿，下一期固定奖按基本档')) : '暂无奖池数据') + '</div></div>' +
       '<div class="lex"><div class="k">本期销量</div><div class="v">' + (sales ? fmtYi(sales) : '—') + '</div><div class="s">' + (sales ? fmtNum(sales) + ' 元' : '早期数据未公布销量') + '</div></div>' +
-      '<div class="lex warm"><div class="k">下一期预计</div><div class="v">第 ' + String(Number(last[0]) + 1) + ' 期</div><div class="s">' + (next ? next.label : '') + ' 21:25 开奖</div></div>' +
+      '<div class="lex warm"><div class="k">下一期预计</div><div class="v">第 ' + nextIssue + ' 期</div><div class="s">' + (next ? next.label : '') + ' 21:25 开奖</div></div>' +
       '<div class="lex warm"><div class="k">⏳ 距下次开奖</div><div class="v countdown" id="countdown">计算中…</div><div class="s" id="countdownSub"></div></div>';
     startCountdown(next);
     $('latestAnnounce').innerHTML = buildAnnounceHTML(last, true);

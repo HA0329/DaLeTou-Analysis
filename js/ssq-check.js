@@ -1,5 +1,5 @@
 /*
- * SsqCheck — 双色球中奖查询（6 个红球 + 1 个蓝球，支持复式）
+ * SsqCheck — 双色球中奖查询（6~20 红 + 1~16 蓝，6 常规奖级 + 福运奖）
  *
  * 与统计引擎解耦：只依赖 window.SSQ_CURRENT_ROWS（当前数据集）
  * 与 window.SsqShared 的输入解析 / 组合数工具。
@@ -12,6 +12,7 @@
 
   var PREFIX = Shared.PRIZE_PREFIX, BASE = Shared.PRIZE_BASE;
   var NAME = Shared.PRIZE_NAME, COND = Shared.PRIZE_COND;
+  var FUYUN = Shared.FUYUN;
 
   var STORE_KEY = 'ssq_check_input_v1';
   var HISTORY_KEY = 'ssq_check_history_v1';
@@ -19,10 +20,13 @@
 
   function $(id) { return document.getElementById(id); }
   function prizeLevel(f, b) { return PREFIX[f + '+' + b] || 0; }
+  function levelName(lv) { return lv === FUYUN.level ? FUYUN.name : NAME[lv]; }
+  function levelCond(lv) { return lv === FUYUN.level ? FUYUN.cond : COND[lv]; }
+  function levelBase(lv) { return lv === FUYUN.level ? FUYUN.base : BASE[lv]; }
   function numFmt(n) { return Number(n).toLocaleString('zh-CN'); }
 
   // 纯函数：按命中个数统计各奖级注数与固定奖金额
-  function countByLevel(F, B, FD, BD) {
+  function countByLevel(F, B, FD, BD, fuyun) {
     var hitF = F.filter(function (n) { return FD.indexOf(n) >= 0; });
     var hitB = B.filter(function (n) { return BD.indexOf(n) >= 0; });
     var mF = hitF.length, mB = hitB.length, nF = F.length, nB = B.length;
@@ -33,10 +37,11 @@
           comb(mB, b) * comb(nB - mB, Shared.BACK_PICK - b);
         if (!cnt) continue;
         var lv = prizeLevel(f, b);
+        if (fuyun && f === 3 && b === 0) lv = FUYUN.level;
         if (!lv) continue;
         stat[lv] = stat[lv] || { level: lv, combos: 0, money: 0 };
         stat[lv].combos += cnt;
-        stat[lv].money += lv <= 2 ? 0 : cnt * BASE[lv];
+        stat[lv].money += lv <= 2 ? 0 : cnt * levelBase(lv);
       }
     }
     var totalCombos = comb(nF, Shared.FRONT_PICK) * comb(nB, Shared.BACK_PICK);
@@ -73,7 +78,8 @@
       var draw = loc.draw, FD = draw[2], BD = draw[3];
       var pool = Number(draw[4]) || 0, sales = Number(draw[5]) || 0, prizes = draw[6] || [];
 
-      var res = countByLevel(F, B, FD, BD);
+      var fuyun = prizes.some(function (p) { return String(p[0]).indexOf('福运奖') >= 0; });
+      var res = countByLevel(F, B, FD, BD, fuyun);
       var hitF = res.hitF, hitB = res.hitB, mF = res.mF, mB = res.mB;
       var totalCombos = res.totalCombos;
       var cost = totalCombos * 2;
@@ -105,9 +111,9 @@
         keys.forEach(function (lv) {
           var s2 = stat[lv];
           if (lv <= 2) floatCombos += s2.combos; else fixedWin += s2.money;
-          var per = lv <= 2 ? '浮动' : BASE[lv] + ' 元';
+          var per = lv <= 2 ? '浮动' : levelBase(lv) + ' 元';
           var sub = lv <= 2 ? s2.combos + ' 注' : numFmt(s2.money) + ' 元';
-          html += '<tr><td>' + NAME[lv] + '</td><td>' + COND[lv] + '</td><td>' + numFmt(s2.combos) + '</td><td>' + per + '</td><td>' + sub + '</td></tr>';
+          html += '<tr><td>' + levelName(lv) + '</td><td>' + levelCond(lv) + '</td><td>' + numFmt(s2.combos) + '</td><td>' + per + '</td><td>' + sub + '</td></tr>';
         });
         html += '</tbody></table></div>';
         html += '<p><b>固定奖合计：' + numFmt(fixedWin) + ' 元</b>' +
@@ -118,13 +124,15 @@
             ? '<span class="ck-win">净赚 ' + numFmt(fixedWin - cost) + ' 元 🎉</span>'
             : '<span class="ck-lose">净亏 ' + numFmt(cost - fixedWin) + ' 元</span>')) + '</p>';
       }
-      html += '<p class="rules-note">按双色球现行规则判定：红球 33 选 6、蓝球 16 选 1；一、二等奖浮动，三至六等奖固定。彩票开奖为独立随机事件，请理性购彩、量力而行。</p>';
+      html += '<p class="rules-note">按双色球现行规则判定：红球 33 选 6、蓝球 16 选 1；一、二等奖浮动，三至六等奖固定' +
+        (fuyun ? '；该期执行特别规定，福运奖 3+0 单注 5 元' : '') +
+        '。彩票开奖为独立随机事件，请理性购彩、量力而行。</p>';
       html += '</div>';
       out.innerHTML = html;
 
       if (term || F.length || B.length) {
         var hist = loadStore(HISTORY_KEY, []);
-        var entry = { f: F.map(pad2).join(' '), b: B.map(pad2).join(' '), term: term, ts: Date.now(), lv: keys.length ? NAME[keys[0]] : '未中奖' };
+        var entry = { f: F.map(pad2).join(' '), b: B.map(pad2).join(' '), term: term, ts: Date.now(), lv: keys.length ? levelName(keys[0]) : '未中奖' };
         hist = hist.filter(function (h) { return !(h.f === entry.f && h.b === entry.b && h.term === entry.term); });
         hist.unshift(entry);
         saveStore(HISTORY_KEY, hist.slice(0, MAX_HISTORY));
@@ -201,7 +209,7 @@
 
   root.SsqCheck = {
     init: init, run: doCheck, fillTerm: fillTerm,
-    countByLevel: countByLevel,
-    RULES: { PREFIX: PREFIX, BASE: BASE, NAME: NAME, COND: COND }
+    countByLevel: countByLevel, levelName: levelName,
+    RULES: { PREFIX: PREFIX, BASE: BASE, NAME: NAME, COND: COND, FUYUN: FUYUN }
   };
-})(typeof window !== 'undefined' ? window : this);
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

@@ -33,6 +33,9 @@
   var PRIZE_BASE = { 3: 3000, 4: 200, 5: 10, 6: 5 };
   var PRIZE_NAME = { 1: '一等奖', 2: '二等奖', 3: '三等奖', 4: '四等奖', 5: '五等奖', 6: '六等奖' };
   var PRIZE_COND = { 1: '6+1', 2: '6+0', 3: '5+1', 4: '5+0 / 4+1', 5: '4+0 / 3+1', 6: '2+1 / 1+1 / 0+1' };
+  // 特别规定期间的福运奖：奖池 ≥15 亿时启动，3+0 单注 5 元，奖池 <3 亿后停止。
+  // 是否启用必须以当期开奖公告是否列出「福运奖」为准，不能只看当前奖池。
+  var FUYUN = { level: 7, name: '福运奖', cond: '3+0', base: 5 };
 
   function prizeLevelByHit(mF, mB) { return PRIZE_PREFIX[mF + '+' + mB] || 0; }
   function prizeFixedMoney(level) { return level >= 3 ? PRIZE_BASE[level] : 0; }
@@ -280,6 +283,7 @@
     DRAW_HOUR: DRAW_HOUR, DRAW_MINUTE: DRAW_MINUTE,
     PRIZE_PREFIX: PRIZE_PREFIX, PRIZE_BASE: PRIZE_BASE,
     PRIZE_NAME: PRIZE_NAME, PRIZE_COND: PRIZE_COND,
+    FUYUN: FUYUN,
     prizeLevelByHit: prizeLevelByHit, prizeFixedMoney: prizeFixedMoney,
     pad2: pad2, esc: esc,
     fmtPct: fmtPct, fmtYi: fmtYi, fmtMoney: fmtMoney, fmtNum: fmtNum,

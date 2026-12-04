@@ -80,6 +80,7 @@
       var pool = Number(draw[4]) || 0, sales = Number(draw[5]) || 0, prizes = draw[6] || [];
       var upgraded = loc.prePool >= Shared.EIGHT_YI;
       var isNewRule = String(draw[1]) >= Shared.NEW_RULE_DATE;
+      var nextIssue = String(Number(draw[0]) + 1);
 
       var res = countByLevel(F, B, FD, BD, upgraded && isNewRule);
       var hitF = res.hitF, hitB = res.hitB, mF = res.mF, mB = res.mB;
@@ -93,9 +94,10 @@
       html += '<p>你的前区命中 <b class="ck-hit">' + mF + '</b> 个：' + (hitF.length ? hitF.map(pad2).join(' ') : '—') +
         '；后区命中 <b class="ck-hit">' + mB + '</b> 个：' + (hitB.length ? hitB.map(pad2).join(' ') : '—') + '</p>';
       if (loc.prePool || pool || sales) {
-        html += '<p class="dim">该期开奖前奖池 ' + (loc.prePool / 1e8).toFixed(2) + ' 亿元' +
+        html += '<p class="dim">该期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 ' + (loc.prePool / 1e8).toFixed(2) + ' 亿元' +
           (isNewRule ? (upgraded ? '（≥8亿，固定奖按升级档兑付）' : '（&lt;8亿，按基本档兑付）') : '') +
-          (pool ? '；开奖后滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元' : '') +
+          (pool ? '；开奖后滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元，即第 ' + nextIssue + ' 期开奖前奖池' +
+            (isNewRule ? (pool >= Shared.EIGHT_YI ? '（≥8亿，按升级档）' : '（&lt;8亿，按基本档）') : '') : '') +
           (sales ? '；本期销量 ' + (sales / 1e8).toFixed(2) + ' 亿元' : '') + '</p>';
       }
       if (!isNewRule) {
