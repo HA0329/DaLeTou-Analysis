@@ -112,7 +112,7 @@
       <div class="stale-note" id="staleNote" hidden></div>
       <h3 style="margin-top:16px;">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
       <div id="latestAnnounce"></div>
-      <p class="rules-note">数据来源：中国体育彩票官网开奖公告；奖池为当期开奖后滚存金额，作为下一期奖池。开奖时间为每周一、三、六 21:25（当日 21:00 停售）。</p>
+      <p class="rules-note">数据来源：中国体育彩票官网开奖公告（日常同步：新浪彩票公开数据）；奖池为当期开奖后滚存金额，也是下一期开奖前奖池。开奖时间为每周一、三、六 21:25（当日 21:00 停售）。</p>
     </div>
   </section>
 
@@ -120,7 +120,7 @@
   <section class="panel" id="check" data-sec="check">
     <div class="panel-head"><h2>🎯 中奖查询（2026 新规）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <p class="rules-note">输入你购买的号码（支持复式多选），对照最新一期或指定期号开奖，按 2026 新规 7 奖级自动判定中奖注数与奖金；固定奖按当期开奖前奖池是否 ≥8 亿自动选择升级档。输入会自动保存，下次打开直接可用。</p>
+      <p class="rules-note">输入你购买的号码（支持复式多选），对照最新一期或指定期号开奖，按 2026 新规 7 奖级自动判定中奖注数与奖金；固定奖按当期开奖前奖池（上期开奖后滚存）是否 ≥8 亿自动选择升级档。输入会自动保存，下次打开直接可用。</p>
       <div class="check-form">
         <label>前区号码（1–35，空格/逗号分隔，5~12 个）
           <input type="text" id="ckFront" placeholder="例如：01 05 06 22 29 30 33" autocomplete="off"></label>
@@ -174,7 +174,7 @@
         <div class="chart-box"><h3>奖池档位分布（每 1 亿一档）</h3><canvas id="chartPoolHist" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="chart-box"><h3>销量走势（亿元）</h3><canvas id="chartSales" height="230"></canvas><div class="chart-tip"></div></div>
       </div>
-      <p class="rules-note">红色虚线为 8 亿元升级线：奖池达到或超过 8 亿元时，三至七等奖固定奖金按升级档兑付（如七等奖 7 元）。早期部分期次官网未公布奖池与销量数据，图中按 0 显示，统计时已剔除。</p>
+      <p class="rules-note">红色虚线为 8 亿元升级线：当期开奖后奖池达到或超过 8 亿元时，下一期三至七等奖固定奖金按升级档兑付（如七等奖 7 元）。早期部分期次官网未公布奖池与销量数据，图中按 0 显示，统计时已剔除。</p>
     </div>
   </section>
 

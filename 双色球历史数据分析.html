@@ -110,7 +110,7 @@
       <div class="stale-note" id="staleNote" hidden></div>
       <h3 style="margin-top:16px;">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
       <div id="latestAnnounce"></div>
-      <p class="rules-note">数据来源：新浪彩票公开接口；奖池为当期开奖后滚存金额。开奖时间为每周二、四、日 21:15（当日 20:00 停售）。</p>
+      <p class="rules-note">数据来源：中国福利彩票官网开奖公告（日常同步：新浪彩票公开接口）；奖池为当期开奖后滚存金额，也是下一期开奖前奖池。开奖时间为每周二、四、日 21:15（当日 20:00 停售）。</p>
     </div>
   </section>
 
@@ -118,7 +118,7 @@
   <section class="panel" id="check" data-sec="check">
     <div class="panel-head"><h2>🎯 中奖查询</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <p class="rules-note">输入你购买的双色球号码（支持复式多选），对照最新一期或指定期号开奖，按 6 个奖级自动判定中奖注数与固定奖金额。输入会自动保存，下次打开直接可用。</p>
+      <p class="rules-note">输入你购买的双色球号码（支持复式多选），对照最新一期或指定期号开奖，按常规 6 个奖级 + 特别规定福运奖（如当期执行）自动判定中奖注数与固定奖金额。输入会自动保存，下次打开直接可用。</p>
       <div class="check-form">
         <label>红球号码（1–33，空格/逗号分隔，6~20 个）
           <input type="text" id="ckFront" placeholder="例如：02 07 09 12 18 29" autocomplete="off"></label>
@@ -153,10 +153,11 @@
           <tr><td>四等奖</td><td>5+0、4+1</td><td>200 元</td></tr>
           <tr><td>五等奖</td><td>4+0、3+1</td><td>10 元</td></tr>
           <tr><td>六等奖</td><td>2+1、1+1、0+1</td><td>5 元</td></tr>
+          <tr><td>福运奖</td><td>3+0（奖池 ≥15 亿、执行特别规定期间）</td><td>5 元</td></tr>
         </tbody>
       </table>
       </div>
-      <p class="rules-note">📌 双色球没有追加投注，也没有「奖池达到 8 亿后固定奖升级」规则；一、二等奖为浮动奖，三至六等奖为固定奖。复式投注：红球最多选 20 个、蓝球最多选 16 个。彩票开奖为独立随机事件，请理性购彩。</p>
+      <p class="rules-note">📌 双色球没有追加投注，也没有「奖池达到 8 亿后固定奖升级」规则；但 2026 新规设特别规定：奖池 ≥15 亿元时启动「福运奖」（3+0，单注 5 元），执行后直至某期开奖后奖池 <3 亿元停止。一、二等奖为浮动奖，三至六等奖及福运奖为固定奖。复式投注：红球最多选 20 个、蓝球最多选 16 个。彩票开奖为独立随机事件，请理性购彩。</p>
     </div>
   </section>
 
@@ -362,7 +363,7 @@
       </div>
       <h3>各奖级累计统计（当前统计范围内的开奖公告）</h3>
       <div class="table-wrap"><table id="prizeLevelTable"></table></div>
-      <p class="rules-note">返奖率为近似值：按官方公告的各奖级「中奖注数 × 单注奖金」求和后除以当期销量，未计入调节基金与派奖活动细节。</p>
+      <p class="rules-note">返奖率为近似值：按官方公告的常规 6 个奖级「中奖注数 × 单注奖金」求和后除以当期销量；福运奖、派奖特别奖、调节基金与派奖活动细节未计入。</p>
     </div>
   </section>
 
