@@ -4,6 +4,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # 每天北京时间 00:30 兜底部署一次，防止数据 workflow 的触发链异常时线上长期停在旧数据
+    - cron: '30 16 * * *'
   workflow_dispatch:
 
 permissions:

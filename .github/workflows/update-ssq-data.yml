@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # 允许数据更新后主动触发 Pages 部署
 
 concurrency:
   group: update-ssq-data-v1
@@ -80,11 +81,13 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Commit and push if changed
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git diff --quiet ssq-data.js latest.json; then
             echo "ssq-data.js / latest.json 无变化，无需提交"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git add ssq-data.js latest.json
@@ -92,6 +95,7 @@ jobs:
           for i in 1 2 3; do
             if git push; then
               echo "ssq-data.js 已更新并推送"
+              echo "changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "push 失败，第 $i 次重试前先同步远端…"
@@ -99,4 +103,21 @@ jobs:
             sleep 5
           done
           echo "推送多次失败，请检查仓库权限" >&2
+          exit 1
+
+      - name: Trigger Pages deploy
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "数据已更新，触发 GitHub Pages 部署..."
+          for i in 1 2 3; do
+            if gh workflow run pages.yml --ref main; then
+              exit 0
+            fi
+            echo "触发失败，第 $i 次重试..."
+            sleep 5
+          done
+          echo "Pages 触发失败，请检查 actions: write 权限" >&2
           exit 1
