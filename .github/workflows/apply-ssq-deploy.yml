@@ -1,4 +1,4 @@
-name: Apply SSQ v1.7.7
+name: Apply SSQ v1.7.8
 
 on:
   push:
@@ -25,11 +25,11 @@ jobs:
       - name: Download and apply payload
         run: |
           set -euo pipefail
-          curl -L --fail --retry 3 --max-time 120 "https://aka.doubaocdn.com/s/vXidYQDpDx" -o /tmp/ssq-v177.tar.gz
-          tar -tzf /tmp/ssq-v177.tar.gz
-          rm -rf /tmp/ssq-v177 && mkdir -p /tmp/ssq-v177
-          tar -xzf /tmp/ssq-v177.tar.gz -C /tmp/ssq-v177
-          cp -a /tmp/ssq-v177/. .
+          curl -L --fail --retry 3 --max-time 120 "https://aka.doubaocdn.com/s/Lzazg6FEMU" -o /tmp/ssq-v178.tar.gz
+          tar -tzf /tmp/ssq-v178.tar.gz
+          rm -rf /tmp/ssq-v178 && mkdir -p /tmp/ssq-v178
+          tar -xzf /tmp/ssq-v178.tar.gz -C /tmp/ssq-v178
+          cp -a /tmp/ssq-v178/. .
           git status --short
 
       - name: Commit and push
@@ -38,12 +38,12 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- js/ssq-sources.js js/ssq-app.js '双色球历史数据分析.html' server.js sw.js package.json README.md CHANGELOG.md test/ssq-dom.test.js test/ssq-sources.test.js screenshots/ssq-desktop.png
+          git add -A -- js/ssq-app.js package.json sw.js CHANGELOG.md
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git commit -m "feat(ssq): 在线更新优先官网/公开源，按钮与大乐透对齐"
+          git commit -m "fix(ssq): 在线更新已是最新时同步切换数据源角标"
           for i in 1 2 3; do
             if git push origin HEAD:main; then
               echo "changed=true" >> "$GITHUB_OUTPUT"
