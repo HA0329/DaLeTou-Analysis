@@ -1,0 +1,71 @@
+name: Apply SSQ v1.7.7
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: apply-ssq-deploy
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, '[ssq-deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download and apply payload
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 --max-time 120 "https://aka.doubaocdn.com/s/vXidYQDpDx" -o /tmp/ssq-v177.tar.gz
+          tar -tzf /tmp/ssq-v177.tar.gz
+          rm -rf /tmp/ssq-v177 && mkdir -p /tmp/ssq-v177
+          tar -xzf /tmp/ssq-v177.tar.gz -C /tmp/ssq-v177
+          cp -a /tmp/ssq-v177/. .
+          git status --short
+
+      - name: Commit and push
+        id: commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- js/ssq-sources.js js/ssq-app.js '双色球历史数据分析.html' server.js sw.js package.json README.md CHANGELOG.md test/ssq-dom.test.js test/ssq-sources.test.js screenshots/ssq-desktop.png
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "feat(ssq): 在线更新优先官网/公开源，按钮与大乐透对齐"
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "push 失败，第 $i 次重试前同步远端"
+            git pull --rebase --autostash
+            sleep 5
+          done
+          exit 1
+
+      - name: Trigger Pages deploy
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for i in 1 2 3; do
+            if gh workflow run pages.yml --ref main; then
+              exit 0
+            fi
+            echo "触发失败，第 $i 次重试..."
+            sleep 5
+          done
+          exit 1
