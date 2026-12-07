@@ -351,6 +351,7 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 
 - 修复数据更新后 GitHub Pages 不部署的问题：`update-data.yml` / `update-ssq-data.yml` 推送数据后显式触发 `pages.yml`，不再依赖会被 `GITHUB_TOKEN` 静默忽略的 push 事件
 - `pages.yml` 增加每天北京时间 00:30 的兜底部署；即使某次显式触发失败，线上最多延迟一天也会追上最新数据
+- Pages 部署动作升级 `deploy-pages@v5`，修复 GitHub 强制 Node 24 后偶发 `No artifacts named github-pages` 的部署失败
 - 修正 README 中「本项目不需要链式触发」的过时说明
 - Service Worker 缓存升级 `dlt-cache-v1.7.6`
 

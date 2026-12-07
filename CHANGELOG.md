@@ -6,6 +6,7 @@
 
 - 修复数据已更新但 GitHub Pages 仍显示旧一期的问题：数据 workflow 推送后显式触发 `pages.yml`，避免 `GITHUB_TOKEN` push 不触发其他 workflow。
 - `pages.yml` 增加每日 00:30（北京时间）兜底部署，降低触发链异常导致线上长期滞后的风险。
+- Pages 部署动作升级 `deploy-pages@v5`，修复 GitHub 强制 Node 24 后偶发 `No artifacts named github-pages` 的部署失败。
 - 修正文档中对链式触发的过时说明。
 
 ### 测试
