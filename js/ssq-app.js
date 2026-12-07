@@ -174,9 +174,18 @@
   }
 
   // ---------- 在线数据 ----------
-  // 双色球数据由 GitHub Action 定时写入 ssq-data.js；页面只做同源刷新，避免浏览器跨域。
+  // 页面「在线更新」不再只读同源 ssq-data.js：
+  //   - 本地服务器：/ssq-api 代理中国福彩官网 → 新浪彩票 JSONP 兜底
+  //   - GitHub Pages：新浪彩票 JSONP（官网不返回 CORS 头）→ 仓库 ssq-data.js 兜底
+  var Sources = window.SsqSources;
   var IS_LOCAL = location.protocol === 'file:' ||
     location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  var CWL_BASE = (IS_LOCAL && location.protocol !== 'file:')
+    ? location.origin + '/ssq-api'
+    : null;
+  var SAVE_URL = (IS_LOCAL && location.protocol !== 'file:')
+    ? location.origin + '/save-ssq-data'
+    : null;
 
   // 本地文件（file://）只读检查用的云端地址：GitHub Pages 已开启 CORS。
   // 页面绝不写本地 ssq-data.js；点击「立即更新」只把新数据放进浏览器缓存。
@@ -188,8 +197,9 @@
     var btn = $('btnUpdate');
     if (btn) {
       btn.disabled = running;
-      btn.textContent = running ? '更新中…' : '同步最新';
+      btn.textContent = running ? '更新中…' : '在线更新';
     }
+    if ($('btnSaveData')) $('btnSaveData').disabled = running;
     if ($('updateBar')) $('updateBar').hidden = !running;
     if (running) {
       if ($('updateFill')) $('updateFill').style.width = Math.max(1, Math.min(100, pct || 5)) + '%';
@@ -197,7 +207,35 @@
     }
   }
 
-  // 从同源加载最新 ssq-data.js（由 GitHub Action 定时更新）
+  // 抓取 + 合并（供「在线更新」「写入数据」「数据诊所」共用）
+  async function fetchAndMerge() {
+    if (!Sources) throw new Error('数据源模块未加载（js/ssq-sources.js）');
+    var progress = function (done, total, sourceId) {
+      var name = sourceId === 'cwl' ? '福彩官网' : '新浪彩票';
+      setUpdateUI(true, total ? Math.min(99, Math.round(done / total * 100)) : 6, name + '：已获取 ' + done + ' 期');
+    };
+    var res = await Sources.update({
+      existingRows: state.rows,
+      sources: CWL_BASE ? ['cwl', 'sina'] : ['sina'],
+      cwlBase: CWL_BASE,
+      jsonp: true,
+      maxNewPages: 4,
+      timeout: IS_LOCAL ? 20000 : 12000,
+      onProgress: progress,
+      onSourceError: function (id, err) {
+        if (IS_LOCAL) console.warn('[SSQ] 数据源 ' + id + ' 不可用：' + err.message);
+      }
+    });
+    return {
+      rows: res.rows,
+      added: res.added,
+      source: res.source,
+      sourceName: res.sourceName,
+      empty: res.mode === 'none'
+    };
+  }
+
+  // 仓库兜底：从同源加载最新 ssq-data.js（由 GitHub Action 定时更新）
   function loadLatestDataJs() {
     return new Promise(function (resolve, reject) {
       var old = window.SSQ_RAW_DATA;
@@ -320,10 +358,17 @@
       try {
         var now = Date.now();
         var added = p.added == null ? Math.max(0, p.rows.length - state.rows.length) : p.added;
-        setData(p.rows, { source: p.source || 'repo', sourceName: p.sourceName || '仓库同步数据', fetchedAt: now });
+        setData(p.rows, {
+          source: p.source || 'online',
+          sourceName: p.sourceName || '在线实时',
+          fetchedAt: now
+        });
         writeCache(p.rows, now);
+        var suffix = p.source === 'repo'
+          ? '（在线数据源不可用，取自仓库同步数据）'
+          : (p.sourceName ? '（数据源：' + p.sourceName + '）' : '');
         toast('✅ ' + (added > 0 ? '新增 ' + added + ' 期，' : '') +
-          '已更新至第 ' + p.rows[0][0] + ' 期（' + p.rows[0][1] + '），共 ' + p.rows.length + ' 期', true);
+          '已更新至第 ' + p.rows[0][0] + ' 期（' + p.rows[0][1] + '），共 ' + p.rows.length + ' 期' + suffix, true);
       } catch (e) {
         toast('❌ 应用新数据失败：' + e.message, false);
       } finally {
@@ -335,29 +380,97 @@
 
   async function doUpdate() {
     if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
-    // file:// 没有本地服务器，不能写盘；改为只读同步云端数据。
-    if (location.protocol === 'file:') { await applyRemoteUpdate(); return; }
+    // file:// 也先尝试新浪 JSONP（不受 CORS 限制）；失败再读同目录 ssq-data.js 兜底。
     if (pendingUpdate && Date.now() - pendingUpdate.at < 120000) {
       applyPendingUpdate();
       return;
     }
     pendingUpdate = null;
     btnBusy = true;
-    setUpdateUI(true, 20, '正在检查仓库最新数据…');
+    setUpdateUI(true, 2, '正在连接数据源…');
     try {
+      var rows = null, added = 0, via = 'online', srcName = '';
       var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
-      var latest = await loadLatestDataJs();
-      var newLatest = String((latest[0] && latest[0][0]) || '');
-      if (newLatest <= curLatest) {
-        toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '）', true);
-        return;
+
+      try {
+        var res = await fetchAndMerge();
+        if (res.empty) {
+          toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），无需更新', true);
+          return;
+        }
+        rows = res.rows;
+        added = res.added;
+        srcName = res.sourceName;
+      } catch (apiErr) {
+        // 在线源不可用时，退回同源 ssq-data.js（由 GitHub Action 定时同步，可能略旧）
+        if (IS_LOCAL && location.protocol !== 'file:') throw apiErr;
+        setUpdateUI(true, 30, '在线数据源暂时不可用，改用仓库已同步的数据…');
+        var latest = await loadLatestDataJs();
+        var newLatest = String((latest[0] && latest[0][0]) || '');
+        if (newLatest <= curLatest) {
+          toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），无需更新', true);
+          return;
+        }
+        rows = latest;
+        added = Math.max(0, latest.length - state.rows.length);
+        via = 'repo';
       }
+
       var now = Date.now();
-      setData(latest, { source: 'repo', sourceName: '仓库同步数据', fetchedAt: now });
-      writeCache(latest, now);
-      toast('✅ 已更新至第 ' + latest[0][0] + ' 期（' + latest[0][1] + '），共 ' + latest.length + ' 期', true);
+      setData(rows, via === 'repo'
+        ? { source: 'repo', sourceName: '仓库同步数据', fetchedAt: now }
+        : { source: 'online', sourceName: srcName || '在线实时', fetchedAt: now });
+      writeCache(rows, now);
+      toast('✅ ' + (added > 0 ? '新增 ' + added + ' 期，' : '') + '已更新至第 ' + rows[0][0] + ' 期（' + rows[0][1] + '），共 ' + rows.length + ' 期' +
+        (via === 'repo' ? '（在线数据源不可用，取自仓库同步数据）' : '（数据源：' + (srcName || '在线实时') + '）'), true);
     } catch (e) {
-      toast('❌ 同步失败：' + e.message + '。当前仍按已加载数据显示', false);
+      var msg = e.message;
+      if (e instanceof TypeError || /failed to fetch/i.test(msg) || /均不可用/.test(msg)) {
+        msg = IS_LOCAL
+          ? (location.protocol === 'file:'
+            ? '无法连接新浪彩票，且本地 ssq-data.js 也没有更新。请联网后重试；当前仍按已有数据显示'
+            : '无法连接福彩官网 / 新浪彩票，请检查本地服务器（/ssq-api）与网络后重试；当前仍按已有数据显示')
+          : '无法连接在线数据源，且仓库同步数据不可用。请检查网络后重试；当前仍按已有数据显示';
+      }
+      toast('❌ 更新失败：' + msg, false);
+    } finally {
+      btnBusy = false;
+      setUpdateUI(false);
+    }
+  }
+
+  async function doSaveData() {
+    if (btnBusy) return;
+    if (location.protocol === 'file:') {
+      toast('本地文件模式不能写回 ssq-data.js。点「在线更新」只会更新浏览器缓存；需要写盘请用「启动页面.bat」长期运行本地服务器', false);
+      return;
+    }
+    if (!IS_LOCAL) {
+      toast('💡 GitHub Pages 为纯静态站点，无法写回 ssq-data.js。点「在线更新」即可实时获取最新开奖并缓存到浏览器本地；若想改写文件，请克隆仓库后本地运行「启动页面.bat」', false);
+      return;
+    }
+    btnBusy = true;
+    setUpdateUI(true, 2, '正在连接数据源…');
+    try {
+      var res = await fetchAndMerge();
+      if (res.empty) { toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），ssq-data.js 无需更新', true); return; }
+      var now = Date.now();
+      var resp = await fetch(SAVE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: res.rows, sourceName: res.sourceName || '在线更新' })
+      });
+      var j = await resp.json();
+      if (!resp.ok || !j.ok) throw new Error(j.error || ('HTTP ' + resp.status));
+      setData(res.rows, { source: 'online', sourceName: res.sourceName || '在线数据', fetchedAt: now });
+      writeCache(res.rows, now);
+      toast('✅ 新增 ' + res.added + ' 期并写入 ssq-data.js：已更新至第 ' + res.rows[0][0] + ' 期，共 ' + res.rows.length + ' 期', true);
+    } catch (e) {
+      var msg = e.message;
+      if (e instanceof TypeError || /failed to fetch/i.test(msg)) {
+        msg = '请通过「启动页面.bat」打开本页（本地服务器模式）后再使用「写入数据」';
+      }
+      toast('❌ 写入失败：' + msg, false);
     } finally {
       btnBusy = false;
       setUpdateUI(false);
@@ -369,17 +482,22 @@
     pendingUpdate = null;
     remotePending = null;
     setData(INITIAL_RAW, { source: 'builtin', fetchedAt: null });
-    toast('已恢复 ssq-data.js 内置数据（' + INITIAL_RAW.length + ' 期）', true);
+    toast('已恢复 ssq-data.js 内置数据（' + INITIAL_RAW.length + ' 期，可在联网时点「在线更新」获取最新）', true);
   }
 
   function updateChip() {
     var m = state.meta, rows = state.rows;
-    var shortName = m.source === 'repo' ? '仓库同步' :
-      m.source === 'remote' ? '云端最新' : m.source === 'cache' ? '本地缓存' : '内置数据';
+    var srcName = m.source === 'online' ? (m.sourceName || '在线实时') :
+      m.source === 'repo' ? '仓库同步' : m.source === 'remote' ? '云端最新数据' :
+      m.source === 'cache' ? '本地缓存' : '内置数据';
+    var shortName = m.source === 'online'
+      ? (/福彩|官网/.test(m.sourceName || '') ? '福彩官网' : '新浪彩票')
+      : (m.source === 'repo' ? '仓库同步' : m.source === 'remote' ? '云端最新' :
+        m.source === 'cache' ? '本地缓存' : '内置数据');
     var chip = $('dataChip');
     chip.textContent = shortName + ' · ' + rows.length + ' 期' + (dataUpdateLabel() !== '—' ? ' · 更新 ' + dataUpdateLabel() : '');
-    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'repo' || m.source === 'remote') ? 'online' : '');
-    chip.title = '数据来源：' + shortName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
+    chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo' || m.source === 'remote') ? 'online' : '');
+    chip.title = '数据来源：' + srcName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
       (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史') +
       '。点击查看数据诊所';
@@ -388,9 +506,13 @@
   function updateDataSourceHint() {
     var btn = $('btnUpdate');
     if (!btn) return;
-    btn.title = location.protocol === 'file:'
-      ? '本地文件模式：只读检查云端最新数据，点击后写入浏览器缓存，不修改本地 ssq-data.js'
-      : '从同源 ssq-data.js 同步 GitHub Actions 最新生成的数据';
+    if (location.protocol === 'file:') {
+      btn.title = '本地文件模式：优先请求新浪彩票公开接口，失败时读取同目录 ssq-data.js；只写入浏览器缓存，不修改本地文件';
+    } else if (IS_LOCAL) {
+      btn.title = '经本地服务器代理，按「中国福彩官网 → 新浪彩票」顺序增量拉取最新开奖；失败时改用仓库 ssq-data.js';
+    } else {
+      btn.title = '直连新浪彩票公开接口增量拉取最新开奖；失败时改用仓库已同步数据';
+    }
   }
 
   // ---------- 数据 / 统计范围 ----------
@@ -1525,10 +1647,23 @@
 
   function probeSources() {
     var box = $('dmSources');
-    var last = state.rows[0] || [];
-    box.innerHTML =
-      '<div class="dm-source"><span class="st ok"></span><span class="nm">新浪彩票</span><span class="ms">最新 ' + esc(last[0]) + ' 期 · 共 ' + state.rows.length + ' 期</span><span class="rt">数据源</span></div>' +
-      '<div class="dm-source"><span class="st ok"></span><span class="nm">GitHub Actions</span><span class="ms">周二 / 周四 / 周日 21:45 起（23:00 兜底）</span><span class="rt">定时</span></div>';
+    if (!Sources) {
+      box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">数据源模块</span><span class="ms">未加载 js/ssq-sources.js</span></div>';
+      return;
+    }
+    box.innerHTML = '<div class="dm-source"><span class="st"></span><span class="nm">正在检测…</span><span class="ms">中国福彩官网 / 新浪彩票</span><span class="rt">请稍候</span></div>';
+    Sources.health({ cwlBase: CWL_BASE, jsonp: true, timeout: 10000 }).then(function (list) {
+      box.innerHTML = list.map(function (r) {
+        var ms = r.ok
+          ? '最新 ' + r.latest + ' 期' + (r.total ? ' · 共 ' + r.total + ' 期' : '')
+          : r.error;
+        return '<div class="dm-source"><span class="st ' + (r.ok ? 'ok' : 'bad') + '"></span><span class="nm">' + esc(r.name) + '</span><span class="ms">' + esc(ms) + '</span><span class="rt">' + r.latency + ' ms</span></div>';
+      }).join('') +
+      '<div class="dm-source"><span class="st ok"></span><span class="nm">GitHub Actions</span><span class="ms">周二 / 周四 / 周日 21:45 起（23:00 兜底）</span><span class="rt">定时</span></div>' +
+      '<div class="dm-source"><span class="st ok"></span><span class="nm">仓库兜底</span><span class="ms">在线源不可用时读取 ssq-data.js</span><span class="rt">备用</span></div>';
+    }).catch(function (e) {
+      box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">检测失败</span><span class="ms">' + esc(e.message) + '</span></div>';
+    });
   }
 
   function openDataModal() {
@@ -1621,6 +1756,7 @@
   // ---------- 事件绑定 ----------
   function bindEvents() {
     $('btnUpdate').addEventListener('click', doUpdate);
+    if ($('btnSaveData')) $('btnSaveData').addEventListener('click', doSaveData);
     $('btnReset').addEventListener('click', doReset);
     $('btnTheme').addEventListener('click', function () {
       applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
@@ -1814,11 +1950,30 @@
     updateDataSourceHint();
     renderPicks('random');
 
-    // 静默检查仓库里是否已有更新版本（GitHub Actions 生成的 ssq-data.js）
+    // 静默检查新数据：优先直连公开开奖接口查最新一页；在线源不可用再退回对比仓库 ssq-data.js
     function autoCheckNew() {
       // 本地文件模式没有服务器代理，只读对比云端 latest.json；发现新数据只提醒，不写盘。
       if (location.protocol === 'file:') { checkRemoteLatest(); return; }
+      // 缓存很新时才跳过；若已错过最新一期开奖，则必须继续检查，避免看不到新开奖
       if (state.meta.source === 'cache' && state.meta.fetchedAt && Date.now() - state.meta.fetchedAt < 3600 * 1000) return;
+      if (!Sources) { checkRepoNew(); return; }
+
+      Sources.update({
+        existingRows: state.rows, maxNewPages: 1, timeout: 8000,
+        cwlBase: CWL_BASE, jsonp: true
+      }).then(function (res) {
+        if (res.mode === 'none' || !res.added) return;
+        pendingUpdate = { rows: res.rows, added: res.added, source: 'online', sourceName: res.sourceName, at: Date.now() };
+        toast('发现 ' + res.added + ' 期新数据（可更新至第 ' + res.rows[0][0] + ' 期）', null,
+          { label: '立即更新', onClick: applyPendingUpdate });
+      }).catch(function () {
+        // 在线数据源不可用时，退回对比仓库 ssq-data.js，至少能提示 Action 同步来的新数据
+        if (IS_LOCAL) return;
+        checkRepoNew();
+      });
+    }
+
+    function checkRepoNew() {
       loadLatestDataJs().then(function (latest) {
         var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
         var newLatest = String((latest[0] && latest[0][0]) || '');

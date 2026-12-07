@@ -42,7 +42,8 @@
           <option value="50">近 50 期</option>
         </select>
       </label>
-      <button class="btn btn-primary" id="btnUpdate" title="从同源 ssq-data.js 同步 GitHub Actions 最新生成的数据">同步最新</button>
+      <button class="btn btn-primary" id="btnUpdate" title="优先从中国福彩官网 / 新浪彩票公开接口增量拉取最新开奖；失败自动改用仓库同步数据">在线更新</button>
+      <button class="btn btn-ghost" id="btnSaveData" title="抓取最新数据并写回同目录 ssq-data.js（需通过本地服务器打开）">写入数据</button>
       <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 ssq-data.js 内置数据">内置数据</button>
       <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题（快捷键 T）" aria-label="切换主题">◐</button>
     </div>
@@ -487,11 +488,11 @@
       <div class="dm-summary" id="dmSummary"></div>
       <div class="dm-sources" id="dmSources"></div>
       <div class="dm-actions">
-        <button class="btn btn-primary" id="dmUpdate" type="button">同步最新数据</button>
+        <button class="btn btn-primary" id="dmUpdate" type="button">在线更新</button>
         <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
         <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-ssq-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
       </div>
-      <p class="dm-note">自动更新：每周二 / 四 / 日 21:45 起由 GitHub Actions 从新浪彩票接口增量抓取（23:00 兜底），校验后写入 <code>ssq-data.js</code>。页面数据优先读取浏览器缓存，其次读取仓库内置数据。</p>
+      <p class="dm-note">自动更新：每周二 / 四 / 日 21:45 起由 GitHub Actions 从新浪彩票接口增量抓取（23:00 兜底），校验后写入 <code>ssq-data.js</code>。页面「在线更新」优先请求公开开奖接口：本地服务器模式走中国福彩官网代理，GitHub Pages 模式使用支持跨域的新浪彩票接口；在线源不可用时才读取仓库 <code>ssq-data.js</code> 兜底。</p>
     </div>
   </div>
 </div>
@@ -517,12 +518,13 @@
 
 <footer>
   <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
-  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「同步最新」从同源 ssq-data.js 获取 GitHub Actions 生成的最新数据，并缓存到浏览器本地；「内置数据」清除缓存。统计引擎、图表与中奖判定位于 <b>js/</b> 目录，抓取脚本为 <b>update-ssq.js</b>，零第三方运行时依赖。</p>
+  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「在线更新」优先从中国福彩官网 / 新浪彩票公开接口增量获取最新开奖，并缓存到浏览器本地；在线源不可用时才读取仓库同步的 ssq-data.js。本地服务器模式下「写入数据」会把新数据写回 ssq-data.js；「内置数据」清除缓存。统计引擎、图表与中奖判定位于 <b>js/</b> 目录，抓取脚本为 <b>update-ssq.js</b>，零第三方运行时依赖。</p>
   <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周二 / 四 / 日 21:45（23:00 兜底）</p>
 </footer>
 
 <script defer src="ssq-data.js"></script>
 <script defer src="js/ssq-shared.js"></script>
+<script defer src="js/ssq-sources.js"></script>
 <script defer src="js/ssq-core.js"></script>
 <script defer src="js/dlt-charts.js"></script>
 <script defer src="js/ssq-check.js"></script>
