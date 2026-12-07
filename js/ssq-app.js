@@ -395,7 +395,10 @@
       try {
         var res = await fetchAndMerge();
         if (res.empty) {
-          toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），无需更新', true);
+          // 在线源确认已是最新时，也要把数据角标切到在线源，
+          // 否则页面会一直显示「仓库同步」，看起来仍像是从仓库更新。
+          setData(res.rows, { source: 'online', sourceName: res.sourceName || '在线实时', fetchedAt: Date.now() });
+          toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），数据源：' + (res.sourceName || '在线实时'), true);
           return;
         }
         rows = res.rows;
