@@ -18,7 +18,7 @@
 | 选号 | 前区 35 选 5 + 后区 12 选 2 | 红球 33 选 6 + 蓝球 16 选 1 |
 | 开奖 | 周一 / 三 / 六 21:25 | 周二 / 四 / 日 21:15 |
 | 奖级 | 2026 新规 7 奖级，含追加与 8 亿升级档 | 6 常规奖级 + 特别规定福运奖（奖池≥15亿） |
-| 数据 | `data.js`，2956 期，格式 v3 | `ssq-data.js`，3536 期，格式 v1 |
+| 数据 | `data.js`，2958 期；`ssq-data.js`，3537 期 |
 | 数据源 | 新浪 → 体彩官网 → 中彩网 → 无头浏览器 | 新浪彩票 `lottoType=101` |
 | 自动更新 | `update-data.yml`，开奖后 21:45 / 23:00 | `update-ssq-data.yml`，开奖后 21:45 / 23:00 |
 | 页面分区 | 22 个 | 21 个（没有「后区专项」） |
@@ -73,7 +73,7 @@
 - **复式**：红球最多 20 个、蓝球最多 16 个；中奖查询按展开后的注数逐注判定并汇总。
 - **统计**：红球频率 / 遗漏 / 和值 / 跨度 / 三区 / 奇偶 / 大小 / 重号 / 邻号 / 同尾 / 012 路 / AC / 共现，蓝球频率与遗漏；和值范围 `21~183`，三区 `01–11 / 12–22 / 23–33`。
 - **预测与回测**：综合加权、频次、近期热度、遗漏回补、转移跟随、冷热混合、和值区间 7 种方法；回测按双色球常规 6 奖级计算中奖率、平均奖金（福运奖未计入），并对照纯随机基准。
-- **数据**：3536 期，`2003001 ~ 2026139`，最新 `2026139`（2026-12-03）；全部期次都有号码与日期，最近 500 期补奖池、销量与奖级公告。
+- **数据**：3537 期，`2003001 ~ 2026140`，最新 `2026140`（2026-12-06）；全部期次都有号码与日期，最近 500 期补奖池、销量与奖级公告。
 
 ---
 
@@ -94,7 +94,7 @@ GitHub Actions 的 runner 在海外机房，体彩官网会返回 **HTTP 567 WAF
 - 手动：Actions → `Update Lottery Data` → `Run workflow`，可勾选 `force_full`、指定 `source`
 - 并发组：`update-lottery-data-v2`，避免历史 queued run 占锁
 - 命令：`node update.js --json --browser`
-- 实测：2026-12-04 自动更新成功；数据 2956 期，最新 `26138`（2026-12-02）
+- 实测：2026-12-07 自动更新成功；数据 2958 期，最新 `26140`（2026-12-07）
 
 ### 双色球：新浪单源
 
@@ -112,7 +112,9 @@ GitHub Actions 的 runner 在海外机房，体彩官网会返回 **HTTP 567 WAF
 - 抓取后统一做期号去重、按期号降序、号码范围与字段校验，再写入数据文件
 - `DATA_META` / `SSQ_DATA_META` 记录 `source`、`sourceName`、`count`、`latest`、`latestDate`、`generatedAt`；双色球额外记录 `detailFrom`
 - 页面「数据诊所」和页脚读取元信息，不再靠猜
-- `GITHUB_TOKEN` 的 push 不会触发其他 workflow，这是 GitHub 的安全设计；本项目不需要链式触发
+- `GITHUB_TOKEN` 的 push 不会触发其他 workflow，这是 GitHub 的安全设计
+- 因此数据 workflow 在推送 `data.js` / `ssq-data.js` 后，会用 `gh workflow run pages.yml --ref main` 显式触发 Pages 部署；`pages.yml` 每天北京时间 00:30 还有一次兜底部署
+- 判断线上是否最新：看页面顶部「数据更新」角标，或直接比较 `latest.json` 与 `data.js` / `ssq-data.js` 的最新一期
 
 ---
 
@@ -217,7 +219,7 @@ screenshots/                界面截图
 .github/workflows/          update-data.yml / update-ssq-data.yml / pages.yml
 ```
 
-### 数据格式
+### 数据格式（示例，实际期号与金额以数据文件为准）
 
 大乐透：
 
@@ -345,7 +347,14 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 
 ## 版本
 
-### v1.7.5（本次）
+### v1.7.6（本次）
+
+- 修复数据更新后 GitHub Pages 不部署的问题：`update-data.yml` / `update-ssq-data.yml` 推送数据后显式触发 `pages.yml`，不再依赖会被 `GITHUB_TOKEN` 静默忽略的 push 事件
+- `pages.yml` 增加每天北京时间 00:30 的兜底部署；即使某次显式触发失败，线上最多延迟一天也会追上最新数据
+- 修正 README 中「本项目不需要链式触发」的过时说明
+- Service Worker 缓存升级 `dlt-cache-v1.7.6`
+
+### v1.7.5
 
 - 新增 `DltShared.buildLatestContext()` / `SsqShared.buildLatestContext()`：最新一期的奖池时点、下一期期号、福运奖状态集中计算，hero、概览、奖池走势、开奖公告、中奖查询共用同一份上下文
 - 页面顶部数据角标显示「数据更新 MM-DD HH:mm」，数据文件生成时间或本次拉取时间变化时自动更新
