@@ -1,0 +1,52 @@
+name: Apply pick lab v190d
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-lab-v190d.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update HTML and cache version
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          for name in ['大乐透历史数据分析.html', '双色球历史数据分析.html']:
+              p = Path(name)
+              s = p.read_text(encoding='utf-8')
+              s = s.replace('src="js/pick-lab-core.js"', 'src="js/pick-lab-core.js?v=1.9.0"')
+              s = s.replace('src="js/pick-lab.js"', 'src="js/pick-lab.js?v=1.9.0"')
+              if name.startswith('双色球'):
+                  s = s.replace('（例：前区 8 个 + 后区 4 个 = 336 注）', '（例：红球 8 个 + 蓝球 4 个 = 112 注）')
+              p.write_text(s, encoding='utf-8')
+
+          p = Path('sw.js')
+          s = p.read_text(encoding='utf-8')
+          s = s.replace("dlt-cache-v1.8.0", "dlt-cache-v1.9.0")
+          p.write_text(s, encoding='utf-8')
+          PY
+          node --check js/pick-lab-core.js
+          node --check js/pick-lab.js
+          grep -n "pick-lab" 大乐透历史数据分析.html 双色球历史数据分析.html | tail -4
+          grep -n "const CACHE" sw.js
+
+      - name: Commit and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add 大乐透历史数据分析.html 双色球历史数据分析.html sw.js
+          if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+          git commit -m 'fix: load pick lab v1.9.0 with fresh cache and correct SSQ hint'
+          git push origin HEAD:main
