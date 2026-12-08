@@ -1,0 +1,27 @@
+name: Cleanup pick lab workflows
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup-lab-workflows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove temporary workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for f in .github/workflows/apply-lab-v190.yml .github/workflows/apply-lab-v190b.yml .github/workflows/apply-lab-v190c.yml .github/workflows/apply-lab-v190d.yml .github/workflows/cleanup-lab-workflows.yml; do
+            if [ -f "$f" ]; then git rm -f "$f"; fi
+          done
+          if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+          git commit -m 'chore: remove temporary pick lab workflows'
+          git push origin HEAD:main
