@@ -1,0 +1,24 @@
+name: Apply pick lab v190
+on:
+  push:
+    paths: ['.github/workflows/apply-lab-v190.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download release bundle
+        run: curl -fsSL 'https://aka.doubaocdn.com/s/ox1kczUxKw' -o /tmp/pick-lab-v190.tar.gz && tar xzf /tmp/pick-lab-v190.tar.gz -C .
+      - name: Commit and push
+        run: |
+          git config user.name "HA0329"
+          git config user.email "HA0329@users.noreply.github.com"
+          git add js/pick-lab-core.js js/pick-lab.js css/styles.css sw.js package.json README.md CHANGELOG.md '大乐透历史数据分析.html' '双色球历史数据分析.html' test/pick-lab-core.test.js
+          if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+          git commit -m "feat: 选号玩法实验室 v1.9.0（复式/胆拖/预算反推）"
+          git push
