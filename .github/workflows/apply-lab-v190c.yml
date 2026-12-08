@@ -1,0 +1,42 @@
+name: Apply pick lab v190c
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-lab-v190c.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ok=0
+          for i in 1 2 3; do
+            if curl -fsSL --max-time 30 "https://raw.githubusercontent.com/HA0329/DaLeTou-Analysis/main/release-lab-v190.b64" -o /tmp/release.b64; then ok=1; break; fi
+            sleep 3
+          done
+          test "$ok" = 1
+          base64 -d /tmp/release.b64 > /tmp/pick-lab-mini.tar.gz
+          tar -xzf /tmp/pick-lab-mini.tar.gz -C .
+          rm -f release-lab-v190.b64
+          node --check js/pick-lab-core.js
+          node --check js/pick-lab.js
+
+      - name: Commit and push
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add js/pick-lab-core.js js/pick-lab.js release-lab-v190.b64
+          if git diff --cached --quiet; then echo 'no changes'; exit 0; fi
+          git commit -m 'fix: dynamic pick lab examples for SSQ'
+          git push origin HEAD:main
