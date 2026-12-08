@@ -52,13 +52,19 @@
     var frontCfg = cfg.front || {};
     var backCfg = cfg.back || {};
     var price = Number(cfg.price) || 2;
+    var fNeed = Number(frontCfg.need) || 0;
+    var bNeed = Number(backCfg.need) || 0;
+    var fLabel = frontCfg.label || '前区';
+    var bLabel = backCfg.label || '后区';
+    var exampleNotes = Core.comb(8, fNeed) * Core.comb(4, bNeed);
+    var exampleCost = exampleNotes * price;
 
     // 页面 HTML 里的旧说明也同步成新买法，避免脚本与文案不一致。
     (function syncPageHint() {
       if (typeof document === 'undefined') return;
       var hint = document.querySelector('#pick .hint');
       if (hint) {
-        hint.textContent = '复式 = 选中号码全部参与组合（例：前区 8 个 + 后区 4 个 = 336 注）；胆拖 = 胆码每注必出、拖码补位；预算 = 按金额反推注数。所有玩法仅为模拟娱乐，不提高单注中奖概率。';
+        hint.textContent = '复式 = 选中号码全部参与组合（例：' + fLabel + ' 8 个 + ' + bLabel + ' 4 个 = ' + exampleNotes + ' 注）；胆拖 = 胆码每注必出、拖码补位；预算 = 按金额反推注数。所有玩法仅为模拟娱乐，不提高单注中奖概率。';
       }
     })();
 
@@ -120,9 +126,9 @@
     }
 
     function hintForMode() {
-      if (state.mode === 'compound') return '所有选中的号码都进入号码池，按全部组合生成；例：前区 8 个 + 后区 4 个 = 336 注。';
-      if (state.mode === 'dantuo') return '胆码（固定号）每注必出，拖码只补剩余位置；例：前区胆 3 + 拖 5，后区胆 2 → 10 注。';
-      return '先选号码池，再填预算；按 ' + price + ' 元/注反推注数。例：全复式 336 注 672 元，预算 20 元 → 10 注。';
+      if (state.mode === 'compound') return '所有选中的号码都进入号码池，按全部组合生成；例：' + fLabel + ' 8 个 + ' + bLabel + ' 4 个 = ' + exampleNotes + ' 注。';
+      if (state.mode === 'dantuo') return '胆码（固定号）每注必出，拖码只补剩余位置；例：' + fLabel + '胆 3 + 拖 5，' + bLabel + '胆 ' + bNeed + ' → 10 注。';
+      return '先选号码池，再填预算；按 ' + price + ' 元/注反推注数。例：全复式 ' + exampleNotes + ' 注 ' + exampleCost + ' 元，预算 20 元 → 10 注。';
     }
 
     function headline(info) {
