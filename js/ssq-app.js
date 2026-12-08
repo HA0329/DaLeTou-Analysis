@@ -1323,7 +1323,7 @@
   function renderPicks(kind) {
     var notes = [];
     for (var i = 0; i < 5; i++) notes.push(pickStrategy(kind));
-    lastPicks = { kind: kind, notes: notes };
+    lastPicks = { kind: kind, label: PICK_LABELS[kind], notes: notes };
     $('pickResult').innerHTML = notes.map(function (nt, idx) {
       var s = nt.f.reduce(function (a, c) { return a + c; }, 0);
       var odd = nt.f.filter(function (n) { return n % 2 === 1; }).length;
@@ -1348,7 +1348,7 @@
   function copyPicks() {
     if (!lastPicks) { toast('请先点击任一策略生成选号', false); return; }
     var lines = lastPicks.notes.map(function (nt, idx) {
-      return '第' + (idx + 1) + '注 ' + PICK_LABELS[lastPicks.kind] + '：' + nt.f.map(pad2).join(' ') + ' + ' + nt.b.map(pad2).join(' ');
+      return '第' + (idx + 1) + '注 ' + (lastPicks.label || PICK_LABELS[lastPicks.kind] || '选号') + '：' + nt.f.map(pad2).join(' ') + ' + ' + nt.b.map(pad2).join(' ');
     });
     copyText(lines.join('\n'), '已复制选号结果');
   }
@@ -1366,13 +1366,13 @@
       var keys = Object.keys(r.stat).map(Number).sort(function (a, b) { return a - b; });
       var money = keys.reduce(function (a, lv) { return a + r.stat[lv].money; }, 0);
       totalWin += money;
-      lines.push('<div class="pick-note"><span class="idx">' + PICK_LABELS[lastPicks.kind] + ' ' + (idx + 1) + '</span>' +
+      lines.push('<div class="pick-note"><span class="idx">' + (lastPicks.label || PICK_LABELS[lastPicks.kind] || '选号') + ' ' + (idx + 1) + '</span>' +
         balls(nt.f, 'f') + '<span style="margin:0 3px;color:var(--muted);">|</span>' + balls(nt.b, 'b') +
         '<span class="pred-meta">' + (keys.length ? '中' + keys.map(function (lv) { return window.SsqCheck.levelName(lv); }).join('、') : '未中奖') + (money ? ' · +' + money + ' 元' : '') + '</span></div>');
     });
     var cost = lastPicks.notes.length * 2;
     var diff = totalWin - cost;
-    $('pickResult').innerHTML += '<div class="ck-box" style="margin-top:10px;">' +
+    $('pickCheckResult').innerHTML = '<div class="ck-box" style="margin-top:10px;">' +
       '<p><b>对照第 ' + esc(draw[0]) + ' 期（' + esc(draw[1]) + '）开奖：</b>' + FD.map(pad2).join(' ') + ' <span class="ck-sep">+</span> ' + BD.map(pad2).join(' ') + '</p>' +
       lines.join('') +
       '<p><b>' + lastPicks.notes.length + ' 注固定奖合计：' + totalWin + ' 元</b>（投入 ' + cost + ' 元，' +
@@ -1952,6 +1952,35 @@
     setData(initial.rows, initial.meta);
     updateDataSourceHint();
     renderPicks('random');
+    initPickLab();
+
+    function initPickLab() {
+      if (!window.PickLab || !$('pickLab')) return;
+      window.PickLab.create({
+        root: $('pickLab'),
+        config: {
+          front: { label: '红球', max: 33, need: 6, bigThreshold: 17 },
+          back: { label: '蓝球', max: 16, need: 1, bigThreshold: 9 },
+          price: 2,
+          maxTickets: 500
+        },
+        getStats: function () {
+          var fo = {}, bo = {};
+          S.frontOmit.forEach(function (r) { fo[r.num] = r.curOmit; });
+          S.backOmit.forEach(function (r) { bo[r.num] = r.curOmit; });
+          return {
+            frontFreq: S.frontFreq, backFreq: S.backFreq,
+            frontOmit: fo, backOmit: bo,
+            frontAvgSum: S.sumStats.avg,
+            backAvgSum: S.backSumStats.avg
+          };
+        },
+        onGenerate: function (notes, meta) {
+          lastPicks = { kind: 'lab', label: meta.label, notes: notes };
+        },
+        toast: toast
+      });
+    }
 
     // 静默检查新数据：优先直连公开开奖接口查最新一页；在线源不可用再退回对比仓库 ssq-data.js
     function autoCheckNew() {

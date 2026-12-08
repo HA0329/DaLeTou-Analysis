@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const HTML_FILE = '大乐透历史数据分析.html';
 const html = fs.readFileSync(path.join(ROOT, HTML_FILE), 'utf8');
 
-const JS_FILES = ['js/dlt-app.js', 'js/dlt-check.js', 'js/dlt-charts.js', 'js/dlt-core.js', 'js/dlt-shared.js'];
+const JS_FILES = ['js/dlt-app.js', 'js/dlt-check.js', 'js/dlt-charts.js', 'js/dlt-core.js', 'js/dlt-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js'];
 const jsSources = JS_FILES.map((f) => ({ file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 
 function matchAll(code, re) {
@@ -71,7 +71,7 @@ test('HTML 引用的本地资源都存在', () => {
 
 test('脚本加载顺序满足依赖（data.js → shared → core → charts → check → app）', () => {
   const order = matchAll(html, /<script defer src="([^"]+)"/g);
-  assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js']);
+  assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js']);
   const dataIdx = html.indexOf('src="data.js"');
   const appIdx = html.indexOf('src="js/dlt-app.js"');
   assert.ok(dataIdx > 0 && appIdx > dataIdx);

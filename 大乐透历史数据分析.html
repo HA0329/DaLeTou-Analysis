@@ -68,7 +68,7 @@
       <a href="#cooccur" data-sec="cooccur">共现</a>
       <a href="#combo" data-sec="combo">组合</a>
       <a href="#prize" data-sec="prize">奖金</a>
-      <a href="#pick" data-sec="pick">选号</a>
+      <a href="#pick" data-sec="pick">玩法实验室</a>
       <a href="#predict" data-sec="predict">预测</a>
       <a href="#records" data-sec="records">记录</a>
       <a href="#donate" data-sec="donate">支持</a>
@@ -387,20 +387,28 @@
     </div>
   </section>
 
-  <!-- ============ 模拟选号 ============ -->
+  <!-- ============ 选号玩法实验室 ============ -->
   <section class="panel" id="pick" data-sec="pick">
-    <div class="panel-head"><h2>🎲 模拟选号（仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-head"><h2>🎛️ 选号玩法实验室（仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <div class="toolbar">
-        <button class="btn btn-primary" id="btnRandom">随机一注</button>
-        <button class="btn btn-ghost" id="btnHot">热号策略</button>
-        <button class="btn btn-ghost" id="btnOmit">遗漏策略</button>
-        <button class="btn btn-ghost" id="btnBalance">均衡策略</button>
+      <div class="toolbar lab-actions">
+        <span class="lab-actions-label">当前结果</span>
         <button class="btn btn-ghost" id="btnCopy">📋 复制结果</button>
-        <button class="btn btn-ghost" id="btnPickCheck" title="把当前生成的 5 注逐一对照最新一期开奖判定中奖">🎯 对照最新一期判定</button>
+        <button class="btn btn-ghost" id="btnPickCheck" title="把当前生成的所有注逐一对照最新一期开奖判定中奖">🎯 对照最新一期判定</button>
       </div>
-      <div id="pickResult"></div>
-      <div class="hint">每次生成 5 注。热号策略按历史出现频次加权抽取；遗漏策略优先抽取长期未出的号码；均衡策略兼顾奇偶、大小与和值区间。统计范围切换后，策略所用的频次 / 遗漏也随之变化。</div>
+      <div id="pickLab"></div>
+      <div class="lab-quick">
+        <div class="lab-quick-head"><h3>经典快捷玩法</h3><span>每次生成 5 注，适合快速试玩</span></div>
+        <div class="toolbar">
+          <button class="btn btn-primary" id="btnRandom">随机 5 注</button>
+          <button class="btn btn-ghost" id="btnHot">热号策略</button>
+          <button class="btn btn-ghost" id="btnOmit">遗漏策略</button>
+          <button class="btn btn-ghost" id="btnBalance">均衡策略</button>
+        </div>
+        <div id="pickResult"></div>
+      </div>
+      <div id="pickCheckResult"></div>
+      <div class="hint">「幸运锁号」先锁幸运号，再补拖码：单注补全只生成 1 注；胆拖全组合展开全部组合；抽 N 注每注都含幸运号，成本更可控。所有玩法仅为模拟娱乐，不提高单注中奖概率。</div>
     </div>
   </section>
 
@@ -546,6 +554,8 @@
 <script defer src="js/dlt-sources.js"></script>
 <script defer src="js/dlt-core.js"></script>
 <script defer src="js/dlt-charts.js"></script>
+<script defer src="js/pick-lab-core.js"></script>
+<script defer src="js/pick-lab.js"></script>
 <script defer src="js/dlt-check.js"></script>
 <script defer src="js/dlt-share.js"></script>
 <script defer src="js/dlt-app.js"></script>

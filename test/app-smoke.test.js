@@ -176,7 +176,7 @@ test('模拟选号：对照最新一期判定中奖', () => {
   env.getEl('btnRandom').fire('click');
   assert.match(text(env.getEl('pickResult')), /随机 1/, '应生成 5 注选号');
   env.getEl('btnPickCheck').fire('click');
-  const out = text(env.getEl('pickResult'));
+  const out = text(env.getEl('pickCheckResult'));
   assert.match(out, /对照第 \d{5} 期/, '应显示对照期号');
   assert.match(out, /固定奖合计/, '应显示固定奖合计');
   assert.match(out, /投入 10 元/, '应按 5 注 × 2 元统计投入');
