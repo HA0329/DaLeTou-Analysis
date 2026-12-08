@@ -2,11 +2,11 @@
  * PickLabCore — 选号玩法实验室的纯计算核心（浏览器 / Node 共用，零依赖）
  *
  * 玩法约定：
- *   - lucky：幸运号 / 胆码，每注必出；
- *   - drag：补齐号 / 拖码，只从里面补足剩余号码；
- *   - single：只生成 1 注，从 drag 里随机补足；
- *   - full：展开 lucky + drag 的全部组合（传统胆拖复式）；
- *   - sample：从候选空间抽 N 注，保证每注都含 lucky。
+ *   - lucky：胆码，每注必出；drag：拖码，只从里面补足剩余号码；
+ *   - full：展开 lucky + drag 的全部胆拖组合；
+ *   - compound：把 lucky + drag 合并成号码池，按普通复式展开全部组合；
+ *   - budget：先按预算反推可买注数，再决定全复式或抽样；
+ *   - single / sample：兼容旧接口的单注与抽样。
  *
  * 本文件不碰 DOM，方便 Node 测试与后续复用。
  */
@@ -131,6 +131,83 @@
     };
   }
 
+  function checkPool(zone, cfg) {
+    var z = normalizeZone(zone, cfg);
+    var pool = sorted(z.lucky.concat(z.drag));
+    var errors = [];
+    for (var i = 0; i < pool.length; i++) {
+      if (pool[i] < 1 || pool[i] > z.max) errors.push(z.label + '号码超出范围');
+    }
+    if (pool.length < z.need) {
+      errors.push(z.label + '至少选 ' + z.need + ' 个号，当前 ' + pool.length + ' 个');
+    }
+    return {
+      ok: errors.length === 0,
+      errors: errors,
+      pool: pool,
+      combinations: errors.length ? 0 : comb(pool.length, z.need)
+    };
+  }
+
+  // 普通复式：号码池里任选 need 个，所有组合都生成。
+  // 与 validate() 的胆拖语义不同：没有“每注必出”的胆码。
+  function compoundInfo(selection, config) {
+    var cfg = normalizeConfig(config);
+    var front = checkPool(selection && selection.front, cfg.front);
+    var back = checkPool(selection && selection.back, cfg.back);
+    var errors = front.errors.concat(back.errors);
+    var total = front.combinations && back.combinations ? front.combinations * back.combinations : 0;
+    if (front.ok && back.ok && total < 1) errors.push('当前号码池无法组成有效号码');
+    return {
+      ok: errors.length === 0,
+      valid: errors.length === 0,
+      errors: errors,
+      front: front,
+      back: back,
+      totalCombinations: total,
+      estimated: total,
+      cost: total * cfg.price,
+      tooMany: total > cfg.maxTickets,
+      maxTickets: cfg.maxTickets,
+      price: cfg.price,
+      config: cfg
+    };
+  }
+
+  function budgetInfo(selection, config, budget) {
+    var info = compoundInfo(selection, config);
+    var cfg = info.config;
+    var amount = Number(budget);
+    if (!isFinite(amount) || amount < 0) amount = 0;
+    var maxNotes = Math.floor(amount / cfg.price);
+    var capped = maxNotes > cfg.maxTickets || (maxNotes === cfg.maxTickets && info.totalCombinations > cfg.maxTickets);
+    if (maxNotes > cfg.maxTickets) maxNotes = cfg.maxTickets;
+    var errors = info.errors.slice();
+    if (info.ok && maxNotes < 1) errors.push('预算至少 ' + cfg.price + ' 元');
+    var valid = errors.length === 0;
+    var estimated = valid ? Math.min(info.totalCombinations, maxNotes) : 0;
+    var fullCost = info.totalCombinations * cfg.price;
+    return {
+      valid: valid,
+      ok: valid,
+      errors: errors,
+      totalCombinations: info.totalCombinations,
+      fullCost: fullCost,
+      budget: amount,
+      maxNotes: maxNotes,
+      capped: capped,
+      capLimited: info.totalCombinations > cfg.maxTickets,
+      withinBudget: valid && fullCost <= amount,
+      estimated: estimated,
+      cost: estimated * cfg.price,
+      maxTickets: cfg.maxTickets,
+      price: cfg.price,
+      front: info.front,
+      back: info.back,
+      config: cfg
+    };
+  }
+
   function combinations(arr, k) {
     var out = [];
     var n = arr.length;
@@ -156,7 +233,7 @@
     if (v.totalCombinations > v.config.maxTickets) {
       return {
         ok: false,
-        errors: ['当前组合共 ' + v.totalCombinations + ' 注，超过 ' + v.config.maxTickets + ' 注上限，请减少补齐号或改用「抽 N 注」'],
+        errors: ['当前组合共 ' + v.totalCombinations + ' 注，超过 ' + v.config.maxTickets + ' 注上限，请减少号码或改用「预算选号」'],
         tickets: []
       };
     }
@@ -176,6 +253,35 @@
       totalCombinations: v.totalCombinations,
       requested: v.totalCombinations,
       produced: tickets.length
+    };
+  }
+
+  function expandCompound(selection, config) {
+    var v = compoundInfo(selection, config);
+    if (!v.ok) return { ok: false, errors: v.errors, tickets: [] };
+    if (v.totalCombinations > v.maxTickets) {
+      return {
+        ok: false,
+        errors: ['当前复式共 ' + v.totalCombinations + ' 注，超过 ' + v.maxTickets + ' 注上限；请减少号码，或改用「预算选号」'],
+        tickets: []
+      };
+    }
+    var fCombos = combinations(v.front.pool, v.config.front.need);
+    var bCombos = combinations(v.back.pool, v.config.back.need);
+    var tickets = [];
+    fCombos.forEach(function (f) {
+      bCombos.forEach(function (b) {
+        tickets.push({ f: sorted(f), b: sorted(b) });
+      });
+    });
+    return {
+      ok: true,
+      errors: [],
+      tickets: tickets,
+      totalCombinations: v.totalCombinations,
+      requested: v.totalCombinations,
+      produced: tickets.length,
+      mode: 'compound'
     };
   }
 
@@ -258,6 +364,69 @@
     return uniformSample(zone.drag, k, rng);
   }
 
+  function sampleCompound(selection, config, count, options) {
+    options = options || {};
+    var info = compoundInfo(selection, config);
+    if (!info.ok) return { ok: false, errors: info.errors, tickets: [] };
+    var cfg = info.config;
+    var requested = Math.max(1, toInt(count) || 1);
+    var target = Math.min(requested, info.totalCombinations, cfg.maxTickets);
+    if (target >= info.totalCombinations) {
+      var all = expandCompound(selection, config);
+      if (!all.ok) return all;
+      all.requested = requested;
+      all.capped = requested > all.produced;
+      all.mode = 'compound';
+      return all;
+    }
+    var rng = typeof options.rng === 'function' ? options.rng : Math.random;
+    var strategy = options.strategy || 'random';
+    var seen = {};
+    var tickets = [];
+    var attempts = 0;
+    var maxAttempts = Math.max(300, target * 120);
+    while (tickets.length < target && attempts < maxAttempts) {
+      attempts++;
+      var f = fillForZone({ lucky: [], drag: info.front.pool, fillNeed: cfg.front.need }, cfg.front, strategy, options.stats, rng);
+      var b = fillForZone({ lucky: [], drag: info.back.pool, fillNeed: cfg.back.need }, cfg.back, strategy, options.stats, rng);
+      var key = f.join(',') + '|' + b.join(',');
+      if (seen[key]) continue;
+      seen[key] = true;
+      tickets.push({ f: sorted(f), b: sorted(b) });
+    }
+    return {
+      ok: true,
+      errors: [],
+      tickets: tickets,
+      totalCombinations: info.totalCombinations,
+      requested: requested,
+      produced: tickets.length,
+      capped: tickets.length < requested,
+      mode: 'compound'
+    };
+  }
+
+  function generateBudget(selection, config, options) {
+    options = options || {};
+    var info = budgetInfo(selection, config, options.budget);
+    if (!info.valid) return { ok: false, errors: info.errors, tickets: [], mode: 'budget' };
+    var res;
+    if (info.withinBudget && !info.capLimited) {
+      res = expandCompound(selection, config);
+    } else {
+      res = sampleCompound(selection, config, info.maxNotes, options);
+    }
+    if (!res.ok) return res;
+    res.mode = 'budget';
+    res.budget = info.budget;
+    res.maxNotes = info.maxNotes;
+    res.fullCost = info.fullCost;
+    res.withinBudget = info.withinBudget;
+    res.capLimited = info.capLimited;
+    res.capped = res.capped || info.capped || res.produced < res.requested;
+    return res;
+  }
+
   function sampleTickets(selection, config, options) {
     options = options || {};
     var v = validate(selection, config);
@@ -303,6 +472,8 @@
   }
 
   function generate(selection, config, mode, options) {
+    if (mode === 'compound') return expandCompound(selection, config);
+    if (mode === 'budget') return generateBudget(selection, config, options);
     if (mode === 'full') return expand(selection, config);
     if (mode === 'single') {
       options = options || {};
@@ -313,6 +484,8 @@
   }
 
   function summary(selection, config, mode, count) {
+    if (mode === 'compound') return compoundInfo(selection, config);
+    if (mode === 'budget') return budgetInfo(selection, config, count);
     var v = validate(selection, config);
     var estimated = 0;
     if (v.ok) {
@@ -344,6 +517,11 @@
     combinations: combinations,
     expand: expand,
     sampleTickets: sampleTickets,
+    compoundInfo: compoundInfo,
+    budgetInfo: budgetInfo,
+    expandCompound: expandCompound,
+    sampleCompound: sampleCompound,
+    generateBudget: generateBudget,
     generate: generate,
     summary: summary,
     frontScore: frontScore,
