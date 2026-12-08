@@ -357,3 +357,61 @@ test('v2：预算模式按固定号和最多补号自动缩减', () => {
   assert.equal(g.tickets.length, 6);
   assert.equal(g.plan.cost, 12);
 });
+
+test('v2：固定号刚好满足最低要求时生成 1 注，不强制补号', () => {
+  const compound = Core.planChoice('compound', {
+    front: { fixed: [1, 2, 3, 4, 5], fill: 0 },
+    back: { fixed: [1, 2], fill: 0 }
+  }, DLT_CFG);
+  assert.equal(compound.valid, true);
+  assert.equal(compound.totalFront, 5);
+  assert.equal(compound.totalBack, 2);
+  assert.equal(compound.notes, 1);
+  assert.equal(compound.cost, 2);
+
+  const dantuo = Core.planChoice('dantuo', {
+    front: { fixed: [1, 2, 3, 4, 5], fill: 0 },
+    back: { fixed: [1, 2], fill: 0 }
+  }, DLT_CFG);
+  assert.equal(dantuo.valid, true);
+  assert.equal(dantuo.notes, 1);
+  assert.equal(dantuo.cost, 2);
+  const res = Core.generateChoice('dantuo', {
+    front: { fixed: [1, 2, 3, 4, 5], fill: 0 },
+    back: { fixed: [1, 2], fill: 0 }
+  }, DLT_CFG);
+  assert.equal(res.ok, true);
+  assert.equal(res.tickets.length, 1);
+  assert.deepEqual(res.tickets[0].f, [1, 2, 3, 4, 5]);
+  assert.deepEqual(res.tickets[0].b, [1, 2]);
+});
+
+test('v2：胆码已满时补拖码、补号低于最低时明确拒绝', () => {
+  const dantuoFull = Core.planChoice('dantuo', {
+    front: { fixed: [1, 2, 3, 4, 5], fill: 1 },
+    back: { fixed: [1, 2], fill: 0 }
+  }, DLT_CFG);
+  assert.equal(dantuoFull.valid, false);
+  assert.ok(dantuoFull.errors.some((e) => e.includes('最多还能补')));
+
+  const tooFew = Core.planChoice('compound', {
+    front: { fixed: [1, 2], fill: 0 },
+    back: { fixed: [1, 2], fill: 0 }
+  }, DLT_CFG);
+  assert.equal(tooFew.valid, false);
+  assert.ok(tooFew.errors.some((e) => e.includes('还需随机补')));
+});
+
+test('v2：乱序固定号按升序进入方案', () => {
+  const p = Core.planChoice('compound', {
+    front: { fixed: [9, 1, 5], fill: 2 },
+    back: { fixed: [7, 2], fill: 1 }
+  }, DLT_CFG);
+  assert.equal(p.valid, true);
+  assert.deepEqual(p.fixed.front, [1, 5, 9]);
+  assert.deepEqual(p.fixed.back, [2, 7]);
+  assert.equal(p.totalFront, 5);
+  assert.equal(p.totalBack, 3);
+  assert.equal(p.notes, 3);
+  assert.equal(p.cost, 6);
+});

@@ -586,10 +586,10 @@
     var budget = null;
 
     if (kind !== 'budget') {
-      if (f.fill < minFillF && errors.length === 0) {
+      if (f.fill < minFillF && fv.errors.length === 0) {
         errors.push(cfg.front.label + '固定 ' + f.fixed.length + ' 个，还需随机补 ' + minFillF + ' 个');
       }
-      if (b.fill < minFillB && errors.length === 0) {
+      if (b.fill < minFillB && bv.errors.length === 0) {
         errors.push(cfg.back.label + '固定 ' + b.fixed.length + ' 个，还需随机补 ' + minFillB + ' 个');
       }
     } else {

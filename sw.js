@@ -5,7 +5,7 @@
  * 「网络优先」：联网时永远拿最新版本，断网 / 官网不可用时用缓存兜底。
  * 不使用 cache-first，避免用户看到过期数据。
  */
-const CACHE = 'dlt-cache-v2.0.1';
+const CACHE = 'dlt-cache-v2.0.2';
 const ASSETS = [
   './',
   './大乐透历史数据分析.html',
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (ev) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => {
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => {
         if (hit) return hit;
         let pathname = url.pathname;
         try { pathname = decodeURIComponent(pathname); } catch (e) { /* 保持原路径 */ }

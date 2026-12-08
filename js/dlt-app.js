@@ -40,6 +40,8 @@
   var remotePending = null;
   var selNum = null;   // 当前选中的号码 {zone, num}
   var lastPicks = null;
+  var classicPicks = null; // 经典快捷玩法的最近结果；实验室结果失效时恢复，避免可见号码却无法复制
+  var pickLab = null;
   var predMethod = 'ensemble';
   var predScores = null;
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
@@ -1374,7 +1376,11 @@
   function renderPicks(kind) {
     var notes = [];
     for (var i = 0; i < 5; i++) notes.push(pickStrategy(kind));
-    lastPicks = { kind: kind, label: PICK_LABELS[kind], notes: notes };
+    classicPicks = { kind: kind, label: PICK_LABELS[kind], notes: notes };
+    lastPicks = classicPicks;
+    if (pickLab && pickLab.clearResult) pickLab.clearResult();
+    var checkBox = document.getElementById('pickCheckResult');
+    if (checkBox) checkBox.innerHTML = '';
     $('pickResult').innerHTML = notes.map(function (nt, idx) {
       var s = nt.f.reduce(function (a, c) { return a + c; }, 0);
       var odd = nt.f.filter(function (n) { return n % 2 === 1; }).length;
@@ -1386,27 +1392,30 @@
   }
   function copyText(text, okMsg) {
     function done(ok) { toast(ok ? okMsg : '复制失败，请手动复制', ok); }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-    } else {
+    function legacyCopy() {
       var ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
       try { done(document.execCommand('copy')); } catch (e) { done(false); }
       document.body.removeChild(ta);
     }
+    if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, legacyCopy);
+    } else {
+      legacyCopy();
+    }
   }
   function copyPicks() {
-    if (!lastPicks) { toast('请先点击任一策略生成选号', false); return; }
+    if (!lastPicks) { toast('请先点击任一策略，或在玩法实验室生成选号', false); return; }
     var lines = lastPicks.notes.map(function (nt, idx) {
       return '第' + (idx + 1) + '注 ' + (lastPicks.label || PICK_LABELS[lastPicks.kind] || '选号') + '：' + nt.f.map(pad2).join(' ') + ' + ' + nt.b.map(pad2).join(' ');
     });
-    copyText(lines.join('\n'), '已复制选号结果');
+    copyText(lines.join('\n'), '已复制' + (lastPicks.kind === 'lab' ? '实验室' : '经典') + '选号结果');
   }
 
   // 把当前生成的选号逐注对照「最新一期」开奖判定中奖情况（复用中奖查询的纯计算逻辑）
   function pickCheckLatest() {
-    if (!lastPicks) { toast('请先点击任一策略生成选号', false); return; }
+    if (!lastPicks) { toast('请先点击任一策略，或在玩法实验室生成选号', false); return; }
     if (!window.DltCheck || !window.DLT_CURRENT_ROWS || !window.DLT_CURRENT_ROWS.length) { toast('数据尚未加载完成', false); return; }
     var rows = window.DLT_CURRENT_ROWS;
     var draw = rows[0], FD = draw[2], BD = draw[3];
@@ -2009,13 +2018,13 @@
 
     function initPickLab() {
       if (!window.PickLab || !$('pickLab')) return;
-      window.PickLab.create({
+      pickLab = window.PickLab.create({
         root: $('pickLab'),
         config: {
           front: { label: '前区', max: 35, need: 5, bigThreshold: 18 },
           back: { label: '后区', max: 12, need: 2, bigThreshold: 6 },
           price: 2,
-          maxTickets: 500
+          maxTickets: 2000
         },
         getStats: function () {
           var fo = {}, bo = {};
@@ -2030,6 +2039,13 @@
         },
         onGenerate: function (notes, meta) {
           lastPicks = { kind: 'lab', label: meta.label, notes: notes };
+          var box = document.getElementById('pickCheckResult');
+          if (box) box.innerHTML = '';
+        },
+        onInvalidate: function () {
+          if (lastPicks && lastPicks.kind === 'lab') lastPicks = classicPicks;
+          var box = document.getElementById('pickCheckResult');
+          if (box) box.innerHTML = '';
         },
         toast: toast
       });

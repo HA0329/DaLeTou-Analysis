@@ -73,9 +73,9 @@ test('HTML 引用的本地资源都存在', () => {
 test('脚本加载顺序满足依赖（data.js → shared → core → charts → check → app）', () => {
   const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
   assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js']);
-  const dataIdx = html.indexOf('src="data.js"');
-  const appIdx = html.indexOf('src="js/dlt-app.js"');
-  assert.ok(dataIdx > 0 && appIdx > dataIdx);
+  const dataIdx = order.indexOf('data.js');
+  const appIdx = order.indexOf('js/dlt-app.js');
+  assert.ok(dataIdx >= 0 && appIdx > dataIdx);
 });
 
 test('所有 canvas 都带 chart-tip 提示容器', () => {
