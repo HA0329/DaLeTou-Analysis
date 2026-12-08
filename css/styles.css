@@ -445,7 +445,7 @@ tbody tr:last-child td{border-bottom:none;}
 .lab-num{position:relative; height:34px; border:1px solid var(--line); border-radius:50%; background:var(--card); color:var(--ink-2); font-size:12.5px; font-weight:600; cursor:pointer; transition:background .12s,border-color .12s,color .12s,transform .12s;}
 .lab-num:hover{border-color:var(--line-strong); transform:translateY(-1px);}
 .lab-num.lucky{background:#8a6a2f; border-color:#8a6a2f; color:#fff;}
-.lab-num.drag{background:var(--blue-soft); border-color:var(--blue); color:var(--blue-d);}
+.lab-num.drag,.lab-num.pool{background:var(--blue-soft); border-color:var(--blue); color:var(--blue-d);}
 .lab-lock{position:absolute; top:-4px; right:-1px; font-size:9px; font-style:normal; line-height:1;}
 .lab-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; min-height:24px;}
 .lab-chips-empty{font-size:11.5px; color:var(--muted); align-items:center;}
@@ -455,6 +455,13 @@ tbody tr:last-child td{border-bottom:none;}
 .lab-chip.lucky{border-color:#c6a76a; background:#fbf5e8; color:#6f521c;}
 html[data-theme="dark"] .lab-chip.lucky{background:#2d2618; color:#e8c98b; border-color:#6f5a33;}
 .lab-chip.drag{border-color:var(--blue); background:var(--blue-soft); color:var(--blue-d);}
+.lab-spec{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; padding:9px 11px; border:1px dashed var(--line-strong); border-radius:7px; background:var(--surface-2); font-size:12px; color:var(--muted);}
+.lab-spec-title{font-weight:700; color:var(--ink);}
+.lab-spec label{display:inline-flex; align-items:center; gap:5px;}
+.lab-spec input{width:58px; height:30px; padding:4px 7px; border:1px solid var(--line); border-radius:5px; background:var(--card); color:var(--ink); font-size:12.5px;}
+.lab-spec-plus{font-weight:700; color:var(--ink);}
+.lab-spec-note{font-size:11px; color:var(--muted);}
+@media (max-width:860px){.lab-spec{gap:6px; padding:8px 9px;}.lab-spec-note{flex-basis:100%;}}
 .lab-controls{display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin-top:14px;}
 .lab-field{display:inline-flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted);}
 .lab-field select,.lab-field input{height:32px; padding:5px 9px; border:1px solid var(--line); border-radius:5px; background:var(--card); color:var(--ink); font-size:12.5px;}

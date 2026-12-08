@@ -55,12 +55,13 @@ test('SSQ HTML 引用的本地资源都存在', () => {
     .concat(matchAll(html, /<link[^>]+href="([^"]+)"/g))
     .concat(matchAll(html, /<img[^>]+src="([^"]+)"/g));
   refs.filter((r) => !/^(https?:|data:)/.test(r)).forEach((r) => {
-    assert.ok(fs.existsSync(path.join(ROOT, r)), '缺少资源文件：' + r);
+    const clean = r.split('?')[0].split('#')[0];
+    assert.ok(fs.existsSync(path.join(ROOT, clean)), '缺少资源文件：' + r);
   });
 });
 
 test('SSQ 脚本加载顺序满足依赖', () => {
-  const order = matchAll(html, /<script defer src="([^"]+)"/g);
+  const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
   assert.deepEqual(order, ['ssq-data.js', 'js/ssq-shared.js', 'js/ssq-sources.js', 'js/ssq-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/ssq-check.js', 'js/ssq-share.js', 'js/ssq-app.js']);
 });
 

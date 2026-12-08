@@ -65,12 +65,13 @@ test('HTML 引用的本地资源都存在', () => {
     .concat(matchAll(html, /<link[^>]+href="([^"]+)"/g))
     .concat(matchAll(html, /<img[^>]+src="([^"]+)"/g));
   refs.filter((r) => !/^(https?:|data:)/.test(r)).forEach((r) => {
-    assert.ok(fs.existsSync(path.join(ROOT, r)), '缺少资源文件：' + r);
+    const clean = r.split('?')[0].split('#')[0];
+    assert.ok(fs.existsSync(path.join(ROOT, clean)), '缺少资源文件：' + r);
   });
 });
 
 test('脚本加载顺序满足依赖（data.js → shared → core → charts → check → app）', () => {
-  const order = matchAll(html, /<script defer src="([^"]+)"/g);
+  const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
   assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js']);
   const dataIdx = html.indexOf('src="data.js"');
   const appIdx = html.indexOf('src="js/dlt-app.js"');

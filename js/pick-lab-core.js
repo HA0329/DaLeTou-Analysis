@@ -26,7 +26,7 @@
 
   function unique(arr) {
     var seen = {}, out = [];
-    (arr || []).forEach(function (v) {
+    (Array.isArray(arr) ? arr : []).forEach(function (v) {
       var n = toInt(v);
       if (isFinite(n) && !seen[n]) { seen[n] = true; out.push(n); }
     });
@@ -507,6 +507,248 @@
     };
   }
 
+
+  // ── 固定号 + 随机补号（v2） ──────────────────────────────────────────────
+  // 设计目标：用户只选“固定号”，再填“随机补几个”，生成一张复式/胆拖号码，
+  // 并直接给出注数和金额；不再把整张复式拆成几百行逐注展示。
+  function choiceZone(zone, cfg) {
+    var raw = zone || {};
+    var rawFixed = Array.isArray(raw.fixed) ? raw.fixed.length : 0;
+    var rawFill = raw.fill;
+    var fill = toInt(rawFill);
+    if (!isFinite(fill)) fill = 0;
+    return {
+      fixed: sorted(raw.fixed),
+      fill: fill,
+      rawFixed: rawFixed,
+      rawFill: rawFill,
+      label: cfg.label,
+      key: cfg.key,
+      max: toInt(cfg.max),
+      need: toInt(cfg.need),
+      bigThreshold: cfg.bigThreshold
+    };
+  }
+
+  function choiceNotes(kind, fixedFront, fixedBack, fillFront, fillBack, cfg) {
+    if (kind === 'dantuo') {
+      return comb(fillFront, cfg.front.need - fixedFront.length) *
+        comb(fillBack, cfg.back.need - fixedBack.length);
+    }
+    return comb(fixedFront.length + fillFront, cfg.front.need) *
+      comb(fixedBack.length + fillBack, cfg.back.need);
+  }
+
+  function validateChoiceZone(z, cfg, kind) {
+    var errors = [];
+    var i;
+    if (z.fixed.length !== z.rawFixed) errors.push(z.label + '固定号有重复号码');
+    for (i = 0; i < z.fixed.length; i++) {
+      if (z.fixed[i] < 1 || z.fixed[i] > z.max) errors.push(z.label + '固定号超出范围');
+    }
+    if (z.fill < 0) errors.push(z.label + '补号数量不能为负数');
+    var maxFill = z.max - z.fixed.length;
+    if (maxFill < 0) maxFill = 0;
+    if (kind === 'dantuo' && z.fixed.length >= z.need) maxFill = 0;
+    if (z.fill > maxFill) errors.push(z.label + '最多还能补 ' + maxFill + ' 个号');
+    if (kind === 'dantuo' && z.fixed.length > z.need) {
+      errors.push(z.label + '胆码最多 ' + z.need + ' 个');
+    }
+    return { errors: errors, maxFill: maxFill };
+  }
+
+  /**
+   * 只做方案计算，不随机。返回固定号、补号数量、总号码、注数、金额。
+   * kind: compound / dantuo / budget
+   * selection: { front: { fixed: [], fill: 4 }, back: { fixed: [], fill: 2 } }
+   * options: { budget: 20 }
+   */
+  function planChoice(kind, selection, config, options) {
+    kind = kind === 'dantuo' ? 'dantuo' : kind === 'budget' ? 'budget' : 'compound';
+    var baseKind = kind === 'dantuo' ? 'dantuo' : 'compound';
+    var cfg = normalizeConfig(config);
+    var f = choiceZone(selection && selection.front, cfg.front);
+    var b = choiceZone(selection && selection.back, cfg.back);
+    var fv = validateChoiceZone(f, cfg.front, baseKind);
+    var bv = validateChoiceZone(b, cfg.back, baseKind);
+    var errors = fv.errors.concat(bv.errors);
+    var maxFillF = fv.maxFill;
+    var maxFillB = bv.maxFill;
+    var minFillF = Math.max(0, cfg.front.need - f.fixed.length);
+    var minFillB = Math.max(0, cfg.back.need - b.fixed.length);
+    if (minFillF > maxFillF) errors.push(cfg.front.label + '固定号太多，已没有空间补到 ' + cfg.front.need + ' 个');
+    if (minFillB > maxFillB) errors.push(cfg.back.label + '固定号太多，已没有空间补到 ' + cfg.back.need + ' 个');
+
+    var requested = { front: f.fill, back: b.fill };
+    var fill = { front: f.fill, back: b.fill };
+    var desired = null;
+    var capped = false;
+    var budget = null;
+
+    if (kind !== 'budget') {
+      if (f.fill < minFillF && errors.length === 0) {
+        errors.push(cfg.front.label + '固定 ' + f.fixed.length + ' 个，还需随机补 ' + minFillF + ' 个');
+      }
+      if (b.fill < minFillB && errors.length === 0) {
+        errors.push(cfg.back.label + '固定 ' + b.fixed.length + ' 个，还需随机补 ' + minFillB + ' 个');
+      }
+    } else {
+      budget = Number(options && options.budget);
+      if (!isFinite(budget) || budget < 0) budget = 0;
+      if (budget < cfg.price) errors.push('预算至少 ' + cfg.price + ' 元');
+      // 预算模式把“想补几个”当作上限；少于最低要求时自动补到最低。
+      var desiredF = Math.max(f.fill, minFillF);
+      var desiredB = Math.max(b.fill, minFillB);
+      desired = {
+        front: desiredF,
+        back: desiredB,
+        notes: choiceNotes('compound', f.fixed, b.fixed, desiredF, desiredB, cfg),
+        cost: choiceNotes('compound', f.fixed, b.fixed, desiredF, desiredB, cfg) * cfg.price
+      };
+      var best = null;
+      if (errors.length === 0 && desiredF <= maxFillF && desiredB <= maxFillB) {
+        for (var ff = minFillF; ff <= desiredF; ff++) {
+          for (var bb = minFillB; bb <= desiredB; bb++) {
+            var n = choiceNotes('compound', f.fixed, b.fixed, ff, bb, cfg);
+            if (n < 1 || n > cfg.maxTickets) continue;
+            var c = n * cfg.price;
+            if (c > budget) continue;
+            var shortfall = (desiredF - ff) + (desiredB - bb);
+            if (!best ||
+              shortfall < best.shortfall ||
+              (shortfall === best.shortfall && n > best.notes) ||
+              (shortfall === best.shortfall && n === best.notes && (ff + bb) > (best.fill.front + best.fill.back))) {
+              best = { fill: { front: ff, back: bb }, notes: n, cost: c, shortfall: shortfall };
+            }
+          }
+        }
+      }
+      if (best) {
+        fill = best.fill;
+        capped = desiredF !== fill.front || desiredB !== fill.back;
+      } else if (errors.length === 0) {
+        var minNotes = choiceNotes('compound', f.fixed, b.fixed, minFillF, minFillB, cfg);
+        var minCost = minNotes * cfg.price;
+        if (minNotes > cfg.maxTickets) {
+          errors.push('最少组合已超过单次 ' + cfg.maxTickets + ' 注上限');
+        } else if (minCost > budget) {
+          errors.push('预算不足：最少补到 ' + (f.fixed.length + minFillF) + '+' + (b.fixed.length + minFillB) + ' 需要 ' + minCost + ' 元');
+        } else {
+          errors.push('当前条件下预算内无法生成，请增加预算或减少固定号');
+        }
+      }
+    }
+
+    var totalF = f.fixed.length + fill.front;
+    var totalB = b.fixed.length + fill.back;
+    var notes = 0;
+    if (errors.length === 0) {
+      notes = choiceNotes(baseKind, f.fixed, b.fixed, fill.front, fill.back, cfg);
+      if (notes < 1) errors.push('当前固定号和补号无法组成有效号码');
+      if (notes > cfg.maxTickets) errors.push('当前组合共 ' + notes + ' 注，超过 ' + cfg.maxTickets + ' 注上限');
+    }
+    var frontZone = {
+      label: cfg.front.label, need: cfg.front.need, max: cfg.front.max,
+      fixed: f.fixed, fill: fill.front, total: totalF,
+      notes: baseKind === 'dantuo'
+        ? comb(fill.front, cfg.front.need - f.fixed.length)
+        : comb(totalF, cfg.front.need)
+    };
+    var backZone = {
+      label: cfg.back.label, need: cfg.back.need, max: cfg.back.max,
+      fixed: b.fixed, fill: fill.back, total: totalB,
+      notes: baseKind === 'dantuo'
+        ? comb(fill.back, cfg.back.need - b.fixed.length)
+        : comb(totalB, cfg.back.need)
+    };
+    var valid = errors.length === 0;
+    return {
+      valid: valid, ok: valid, errors: errors.length ? errors : [],
+      kind: kind, baseKind: baseKind,
+      fixed: { front: f.fixed, back: b.fixed },
+      fill: fill, requestedFill: requested, desired: desired,
+      front: frontZone, back: backZone,
+      totalFront: totalF, totalBack: totalB,
+      notes: valid ? notes : 0,
+      cost: valid ? notes * cfg.price : 0,
+      price: cfg.price, maxTickets: cfg.maxTickets,
+      budget: budget, capped: capped,
+      config: cfg
+    };
+  }
+
+  function availableNumbers(max, fixed) {
+    var out = [];
+    for (var n = 1; n <= max; n++) {
+      if (fixed.indexOf(n) < 0) out.push(n);
+    }
+    return out;
+  }
+
+  /**
+   * 按方案随机补号，返回一张复式/胆拖号码 + 展开注（供复制/对照）。
+   */
+  function generateChoice(kind, selection, config, options) {
+    options = options || {};
+    var plan = planChoice(kind, selection, config, options);
+    if (!plan.valid) return { ok: false, errors: plan.errors, tickets: [], plan: plan, mode: kind };
+    var cfg = plan.config;
+    var rng = typeof options.rng === 'function' ? options.rng : Math.random;
+    var strategy = options.strategy || 'random';
+    var stats = options.stats || {};
+    var fixedF = plan.fixed.front;
+    var fixedB = plan.fixed.back;
+    var availF = availableNumbers(cfg.front.max, fixedF);
+    var availB = availableNumbers(cfg.back.max, fixedB);
+    var fillF = fillForZone(
+      { lucky: fixedF, drag: availF, fillNeed: plan.fill.front },
+      cfg.front, strategy, stats, rng
+    );
+    var fillB = fillForZone(
+      { lucky: fixedB, drag: availB, fillNeed: plan.fill.back },
+      cfg.back, strategy, stats, rng
+    );
+    if (fillF.length !== plan.fill.front || fillB.length !== plan.fill.back) {
+      return { ok: false, errors: ['随机补号数量不足，请减少补号数量'], tickets: [], plan: plan, mode: kind };
+    }
+    var front = sorted(fixedF.concat(fillF));
+    var back = sorted(fixedB.concat(fillB));
+    var fParts, bParts;
+    if (plan.baseKind === 'dantuo') {
+      fParts = combinations(fillF, cfg.front.need - fixedF.length);
+      bParts = combinations(fillB, cfg.back.need - fixedB.length);
+    } else {
+      fParts = combinations(front, cfg.front.need);
+      bParts = combinations(back, cfg.back.need);
+    }
+    var tickets = [];
+    fParts.forEach(function (fPart) {
+      bParts.forEach(function (bPart) {
+        var f = plan.baseKind === 'dantuo' ? sorted(fixedF.concat(fPart)) : sorted(fPart);
+        var b = plan.baseKind === 'dantuo' ? sorted(fixedB.concat(bPart)) : sorted(bPart);
+        tickets.push({ f: f, b: b });
+      });
+    });
+    if (tickets.length !== plan.notes) {
+      return { ok: false, errors: ['组合数校验失败，请重试'], tickets: [], plan: plan, mode: kind };
+    }
+    return {
+      ok: true, errors: [], mode: plan.kind,
+      tickets: tickets, plan: plan,
+      set: {
+        front: front, back: back,
+        fixed: { front: fixedF, back: fixedB },
+        fill: { front: fillF, back: fillB },
+        drag: { front: plan.baseKind === 'dantuo' ? fillF : [], back: plan.baseKind === 'dantuo' ? fillB : [] }
+      },
+      totalCombinations: plan.notes,
+      requested: plan.notes,
+      produced: tickets.length,
+      cost: plan.cost,
+      capped: plan.capped
+    };
+  }
+
   return {
     DEFAULT_PRICE: DEFAULT_PRICE,
     DEFAULT_MAX_TICKETS: DEFAULT_MAX_TICKETS,
@@ -525,6 +767,8 @@
     generate: generate,
     summary: summary,
     frontScore: frontScore,
-    pickFill: fillForZone
+    pickFill: fillForZone,
+    planChoice: planChoice,
+    generateChoice: generateChoice
   };
 });

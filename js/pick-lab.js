@@ -1,10 +1,10 @@
 /*
  * PickLab — 选号玩法实验室 UI（大乐透 / 双色球共用，零依赖）
  *
- * 三种买法，先说清楚再选号：
- *   - 复式全组合：号码池里所有号码都参与，生成全部组合（普通复式）；
- *   - 胆拖复式：胆码每注必出，拖码只补剩余位置；
- *   - 预算选号：先选号码池，再按预算反推最多能买几注，超出全复式时自动抽样。
+ * 统一模型：先选「固定号」，再填每个区「随机补几个」，生成一张复式/胆拖号码。
+ *   - 复式：固定号 + 随机补号组成号码池；金额 = C(前区总数,5) × C(后区总数,2) × 2。
+ *   - 胆拖：固定号是胆码，随机补号是拖码；金额 = C(拖码数,需补数) × ... × 2。
+ *   - 预算：给固定号和“最多想补几个”，自动缩减随机补号，使金额不超过预算。
  */
 (function (root) {
   'use strict';
@@ -21,14 +21,6 @@
 
   function ball(n, cls) {
     return '<span class="ball ' + cls + ' sm">' + pad2(n) + '</span>';
-  }
-
-  function frontMeta(f, bigThreshold) {
-    var sum = f.reduce(function (a, n) { return a + n; }, 0);
-    var odd = f.filter(function (n) { return n % 2 === 1; }).length;
-    var big = f.filter(function (n) { return n >= (bigThreshold || 18); }).length;
-    var span = f.length ? Math.max.apply(null, f) - Math.min.apply(null, f) : 0;
-    return '和值' + sum + ' · 奇' + odd + '偶' + (f.length - odd) + ' · 大' + big + '小' + (f.length - big) + ' · 跨度' + span;
   }
 
   function byAction(el, action) {
@@ -56,69 +48,67 @@
     var bNeed = Number(backCfg.need) || 0;
     var fLabel = frontCfg.label || '前区';
     var bLabel = backCfg.label || '后区';
-    var exampleNotes = Core.comb(8, fNeed) * Core.comb(4, bNeed);
-    var exampleCost = exampleNotes * price;
 
-    // 页面 HTML 里的旧说明也同步成新买法，避免脚本与文案不一致。
     (function syncPageHint() {
       if (typeof document === 'undefined') return;
       var hint = document.querySelector('#pick .hint');
       if (hint) {
-        hint.textContent = '复式 = 选中号码全部参与组合（例：' + fLabel + ' 8 个 + ' + bLabel + ' 4 个 = ' + exampleNotes + ' 注）；胆拖 = 胆码每注必出、拖码补位；预算 = 按金额反推注数。所有玩法仅为模拟娱乐，不提高单注中奖概率。';
+        hint.textContent = '先选固定号，再填随机补几个；生成一张复式号码，直接显示注数和金额。例：' + fLabel + '固定 01 02 + 随机补 4 个，' + bLabel + '固定 01 02 + 随机补 2 个，得到 6+4 的复式号码。所有玩法仅为模拟娱乐，不提高单注中奖概率。';
       }
     })();
 
     var state = {
       mode: 'compound',
+      fixed: { front: [], back: [] },
+      fill: { front: 0, back: 0 },
       budget: 20,
       strategy: 'random',
-      pool: { front: [], back: [] },
-      dantuo: {
-        front: { lucky: [], drag: [] },
-        back: { lucky: [], drag: [] }
-      },
-      paint: { front: 'lucky', back: 'lucky' },
       last: null
     };
 
-    function zoneCfg(zone) {
-      return zone === 'front' ? frontCfg : backCfg;
-    }
-
-    function zoneLabel(zone) {
-      return zoneCfg(zone).label || (zone === 'front' ? '前区' : '后区');
-    }
-
-    function needOf(zone) {
-      return Number(zoneCfg(zone).need) || 0;
-    }
-
-    function maxOf(zone) {
-      return Number(zoneCfg(zone).max) || 0;
-    }
-
+    function zoneCfg(zone) { return zone === 'front' ? frontCfg : backCfg; }
+    function zoneLabel(zone) { return zoneCfg(zone).label || (zone === 'front' ? '前区' : '后区'); }
+    function needOf(zone) { return Number(zoneCfg(zone).need) || 0; }
+    function maxOf(zone) { return Number(zoneCfg(zone).max) || 0; }
     function includes(arr, n) { return arr.indexOf(n) >= 0; }
-
-    function clearLast() {
-      state.last = null;
+    function fixedOf(zone) { return state.fixed[zone]; }
+    function maxFillOf(zone) {
+      var fixed = fixedOf(zone);
+      if (state.mode === 'dantuo' && fixed.length >= needOf(zone)) return 0;
+      return Math.max(0, maxOf(zone) - fixed.length);
     }
+    function minFillOf(zone) { return Math.max(0, needOf(zone) - fixedOf(zone).length); }
 
-    function selectionForMode() {
-      if (state.mode === 'dantuo') return state.dantuo;
+    function selection() {
       return {
-        front: { lucky: [], drag: state.pool.front.slice() },
-        back: { lucky: [], drag: state.pool.back.slice() }
+        front: { fixed: fixedOf('front').slice(), fill: state.fill.front },
+        back: { fixed: fixedOf('back').slice(), fill: state.fill.back }
       };
     }
 
-    function infoForMode() {
-      if (state.mode === 'compound') return Core.compoundInfo(selectionForMode(), cfg);
-      if (state.mode === 'budget') return Core.budgetInfo(selectionForMode(), cfg, state.budget);
-      return Core.summary(selectionForMode(), cfg, 'full');
+    function kind() {
+      return state.mode === 'dantuo' ? 'dantuo' : state.mode === 'budget' ? 'budget' : 'compound';
+    }
+
+    function plan() {
+      return Core.planChoice(kind(), selection(), cfg, { budget: state.budget });
+    }
+
+    function clearLast() { state.last = null; }
+
+    function clampFill(zone) {
+      var max = maxFillOf(zone);
+      var v = Number(state.fill[zone]);
+      if (!isFinite(v)) v = 0;
+      state.fill[zone] = Math.max(0, Math.min(max, Math.floor(v)));
     }
 
     function modeLabel(mode) {
-      return { compound: '复式全组合', dantuo: '胆拖复式', budget: '预算选号' }[mode] || mode;
+      return { compound: '复式', dantuo: '胆拖', budget: '预算' }[mode] || mode;
+    }
+
+    function fullModeLabel(mode) {
+      return { compound: '复式', dantuo: '胆拖', budget: '预算' }[mode] || mode;
     }
 
     function strategyLabel(strategy) {
@@ -126,295 +116,278 @@
     }
 
     function hintForMode() {
-      if (state.mode === 'compound') return '所有选中的号码都进入号码池，按全部组合生成；例：' + fLabel + ' 8 个 + ' + bLabel + ' 4 个 = ' + exampleNotes + ' 注。';
-      if (state.mode === 'dantuo') return '胆码（固定号）每注必出，拖码只补剩余位置；例：' + fLabel + '胆 3 + 拖 5，' + bLabel + '胆 ' + bNeed + ' → 10 注。';
-      return '先选号码池，再填预算；按 ' + price + ' 元/注反推注数。例：全复式 ' + exampleNotes + ' 注 ' + exampleCost + ' 元，预算 20 元 → 10 注。';
+      if (state.mode === 'compound') return '固定号 + 随机补号，组成一张复式号码；固定号一定在这张复式里，补号从不重复的剩余号码里随机抽取。';
+      if (state.mode === 'dantuo') return '固定号当胆码，随机补号当拖码；胆码每注必出，拖码只补剩余位置。';
+      return '先填固定号和最多想补几个，系统在预算内自动缩减随机补号，保持至少 ' + fNeed + '+' + bNeed + '。';
     }
 
-    function headline(info) {
-      if (!info.valid) return '未完成';
-      if (state.mode === 'budget') return '可生成 ' + info.estimated + ' 注 · ' + info.cost + ' 元';
-      return '预计 ' + info.estimated + ' 注 · ' + info.cost + ' 元';
+    function headingText() {
+      if (state.mode === 'dantuo') return '固定号当胆码，随机补号当拖码，生成一张胆拖号码';
+      if (state.mode === 'budget') return '固定号 + 补号上限，按预算生成一张复式号码';
+      return '固定号 + 随机补号，生成一张复式号码';
     }
 
-    function formulaText(info) {
-      if (state.mode === 'dantuo') {
-        var f = info.front, b = info.back;
-        return '前区 胆码 ' + f.lucky.length + ' + 拖码 ' + f.drag.length + ' → C(' + f.drag.length + ',' + f.fillNeed + ')=' + f.combinations +
-          '；后区 胆码 ' + b.lucky.length + ' + 拖码 ' + b.drag.length + ' → C(' + b.drag.length + ',' + b.fillNeed + ')=' + b.combinations +
-          '；共 ' + info.totalCombinations + ' 注。';
-      }
-      if (!info.front || !info.back) return '';
-      return '前区 ' + info.front.pool.length + ' 选 ' + needOf('front') + ' × 后区 ' + info.back.pool.length + ' 选 ' + needOf('back') +
-        ' = ' + info.totalCombinations + ' 注。';
+    function introText() {
+      if (state.mode === 'dantuo') return '先选胆码，再填想随机补几个拖码。结果只显示一张胆拖号码，并直接给出注数和金额。';
+      if (state.mode === 'budget') return '先选固定号、填最多想补几个，再设预算；系统会在预算内自动缩减补号。';
+      return '先选固定号，再填每个区想随机补几个。生成结果只显示一张复式号码，并直接给出注数和金额。';
     }
 
-    function summaryText(info) {
+    function headline(p) {
+      if (!p.valid) return '未完成';
+      return (state.mode === 'budget' ? '预算内 ' : '') + p.notes + ' 注 · ' + p.cost + ' 元';
+    }
+
+    function summaryText(p) {
+      if (!p.valid) return (p.errors && p.errors.length ? p.errors : ['请先选固定号并填写补号数量']);
       var lines = [];
-      if (!info.valid) {
-        (info.errors || ['请先选号']).forEach(function (e) { lines.push(e); });
-        return lines;
-      }
-      lines.push(formulaText(info));
+      var f = p.front;
+      var b = p.back;
       if (state.mode === 'budget') {
-        lines.push('预算 ' + info.budget + ' 元 → 最多 ' + info.maxNotes + ' 注（' + price + ' 元/注）。');
-        if (info.withinBudget && !info.capLimited) lines.push('全复式 ' + info.totalCombinations + ' 注 · ' + info.fullCost + ' 元，预算内全部生成。');
-        else if (info.withinBudget && info.capLimited) lines.push('全复式 ' + info.totalCombinations + ' 注 · ' + info.fullCost + ' 元；预算足够，但单次最多 ' + info.maxTickets + ' 注，将按上限生成。');
-        else lines.push('全复式 ' + info.totalCombinations + ' 注 · ' + info.fullCost + ' 元，超出预算，将抽 ' + info.estimated + ' 注。');
-        if (info.capped && !info.withinBudget) lines.push('单次最多生成 ' + info.maxTickets + ' 注，已按上限截断。');
+        lines.push('预算 ' + p.budget + ' 元；实际随机补 ' + p.fill.front + '+' + p.fill.back + ' → ' + p.totalFront + '+' + p.totalBack + '。');
+        if (p.desired) lines.push('想补 ' + p.desired.front + '+' + p.desired.back + ' 个：' + p.desired.notes + ' 注 · ' + p.desired.cost + ' 元。');
+        lines.push('预算内：' + p.notes + ' 注 · ' + p.cost + ' 元（' + price + ' 元/注）。');
+        if (p.capped) lines.push('预算或单次上限限制，已自动减少补号；最少保持 ' + fNeed + '+' + bNeed + '。');
+      } else if (state.mode === 'dantuo') {
+        lines.push('胆码 ' + f.fixed.length + '+' + b.fixed.length + ' 个，随机拖码 ' + f.fill + '+' + b.fill + ' 个 → 共 ' + p.totalFront + '+' + p.totalBack + ' 个。');
+        lines.push('C(' + f.fill + ',' + (f.need - f.fixed.length) + ') × C(' + b.fill + ',' + (b.need - b.fixed.length) + ') = ' + p.notes + ' 注 · ' + p.cost + ' 元（' + price + ' 元/注）。');
       } else {
-        lines.push('预计 ' + info.estimated + ' 注 · ' + info.cost + ' 元（模拟，不产生实际投注）。');
-        if (info.tooMany) lines.push('超过单次 ' + info.maxTickets + ' 注上限，请减少号码或改用「预算选号」。');
+        lines.push('固定 ' + f.fixed.length + '+' + b.fixed.length + ' 个，随机补 ' + f.fill + '+' + b.fill + ' 个 → 共 ' + p.totalFront + '+' + p.totalBack + ' 个。');
+        lines.push('C(' + p.totalFront + ',' + f.need + ') × C(' + p.totalBack + ',' + b.need + ') = ' + p.notes + ' 注 · ' + p.cost + ' 元（' + price + ' 元/注）。');
       }
       return lines;
     }
 
-    function poolOf(zone) { return state.pool[zone]; }
-    function dantuoOf(zone) { return state.dantuo[zone]; }
-
     function gridHtml(zone) {
+      var fixed = fixedOf(zone);
       var max = maxOf(zone);
-      var poolMode = state.mode !== 'dantuo';
-      var selected = poolMode ? poolOf(zone) : [];
-      var z = dantuoOf(zone);
       var html = '';
+      var isDantuo = state.mode === 'dantuo';
       for (var n = 1; n <= max; n++) {
-        var cls = 'lab-num';
-        var mark = '';
-        var title = '点击加入号码池；再次点击移除';
-        if (poolMode) {
-          if (includes(selected, n)) { cls += ' drag'; title = '号码池：再次点击移除'; }
-        } else if (includes(z.lucky, n)) {
-          cls += ' lucky'; mark = '🔒'; title = '胆码：再次点击取消';
-        } else if (includes(z.drag, n)) {
-          cls += ' drag'; title = '拖码：再次点击取消';
-        } else {
-          title = '点击加入当前点选层';
-        }
-        html += '<button type="button" class="' + cls + '" data-action="num" data-zone="' + zone + '" data-num="' + n + '" ' +
-          'aria-pressed="' + (mark || (poolMode && includes(selected, n)) ? 'true' : 'false') + '" title="' + title + '">' +
-          '<span>' + pad2(n) + '</span>' + (mark ? '<i class="lab-lock">' + mark + '</i>' : '') + '</button>';
+        var on = includes(fixed, n);
+        html += '<button type="button" class="lab-num' + (on ? ' lucky' : '') + '" data-action="num" data-zone="' + zone + '" data-num="' + n + '" ' +
+          'aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (on ? (isDantuo ? '胆码：再次点击取消' : '固定号：再次点击取消') : (isDantuo ? '点击加入胆码' : '点击加入固定号')) + '">' +
+          '<span>' + pad2(n) + '</span>' + (on ? '<i class="lab-lock">🔒</i>' : '') + '</button>';
       }
       return html;
     }
 
     function chipsHtml(zone) {
-      if (state.mode !== 'dantuo') {
-        var pool = poolOf(zone);
-        if (!pool.length) return '<div class="lab-chips lab-chips-empty">还没有选号；点上面的号码开始。</div>';
-        return '<div class="lab-chips"><span class="lab-chip-group"><b>号码池</b>' + pool.map(function (n) {
-          return '<button type="button" class="lab-chip drag" data-action="chip" data-zone="' + zone + '" data-kind="pool" data-num="' + n + '" title="移除号码">' + pad2(n) + ' ×</button>';
+      var fixed = fixedOf(zone);
+      if (!fixed.length) {
+        return '<div class="lab-chips lab-chips-empty">' + (state.mode === 'dantuo' ? '还没有胆码；点上面的号码开始。' : '还没有固定号；点上面的号码开始。') + '</div>';
+      }
+      return '<div class="lab-chips"><span class="lab-chip-group"><b>' + (state.mode === 'dantuo' ? '胆码' : '固定号') + '</b>' +
+        fixed.map(function (n) {
+          return '<button type="button" class="lab-chip lucky" data-action="chip" data-zone="' + zone + '" data-num="' + n + '" title="移除">' + pad2(n) + ' ×</button>';
         }).join('') + '</span></div>';
-      }
-      var z = dantuoOf(zone);
-      var out = '';
-      if (z.lucky.length) {
-        out += '<span class="lab-chip-group"><b>胆码</b>' + z.lucky.map(function (n) {
-          return '<button type="button" class="lab-chip lucky" data-action="chip" data-zone="' + zone + '" data-kind="lucky" data-num="' + n + '" title="移除胆码">' + pad2(n) + ' ×</button>';
-        }).join('') + '</span>';
-      }
-      if (z.drag.length) {
-        out += '<span class="lab-chip-group"><b>拖码</b>' + z.drag.map(function (n) {
-          return '<button type="button" class="lab-chip drag" data-action="chip" data-zone="' + zone + '" data-kind="drag" data-num="' + n + '" title="移除拖码">' + pad2(n) + ' ×</button>';
-        }).join('') + '</span>';
-      }
-      return out ? '<div class="lab-chips">' + out + '</div>' : '<div class="lab-chips lab-chips-empty">还没有选号；先点选胆码，再补拖码。</div>';
     }
 
     function zoneHtml(zone) {
-      var z = dantuoOf(zone);
+      var fixed = fixedOf(zone);
       var need = needOf(zone);
-      var meta;
-      var paint = '';
-      if (state.mode === 'dantuo') {
-        meta = '需 ' + need + ' 个 · 胆码 ' + z.lucky.length + ' · 拖码 ' + z.drag.length;
-        paint = '<div class="lab-paint" role="group" aria-label="' + esc(zoneLabel(zone)) + '点选模式">' +
-          '<button type="button" data-action="paint" data-zone="' + zone + '" data-paint="lucky" class="' + (state.paint[zone] === 'lucky' ? 'active' : '') + '">🔒 胆码</button>' +
-          '<button type="button" data-action="paint" data-zone="' + zone + '" data-paint="drag" class="' + (state.paint[zone] === 'drag' ? 'active' : '') + '">＋ 拖码</button>' +
-          '</div>';
-      } else {
-        var count = poolOf(zone).length;
-        meta = '已选 ' + count + ' 个 · 至少 ' + need + ' 个' + (count < need ? '（还差 ' + (need - count) + ' 个）' : '');
-      }
+      var total = fixed.length + state.fill[zone];
+      var meta = (state.mode === 'dantuo' ? '胆码 ' : '固定 ') + fixed.length + ' 个 · 随机补 ' + state.fill[zone] + ' 个 · 共 ' + total + ' 个';
+      meta += total < need ? '（还差 ' + (need - total) + ' 个）' : '（已满足至少 ' + need + ' 个）';
       return '<div class="lab-zone" data-zone="' + zone + '">' +
-        '<div class="lab-zone-head">' +
-          '<div class="lab-zone-title-wrap"><span class="lab-zone-title">' + esc(zoneLabel(zone)) + '</span>' +
-            '<span class="lab-zone-meta">' + meta + '</span></div>' + paint +
-        '</div>' +
+        '<div class="lab-zone-head"><div class="lab-zone-title-wrap"><span class="lab-zone-title">' + esc(zoneLabel(zone)) + '</span>' +
+          '<span class="lab-zone-meta">' + meta + '</span></div></div>' +
         '<div class="lab-grid">' + gridHtml(zone) + '</div>' +
         chipsHtml(zone) +
       '</div>';
     }
 
-    function resultHtml() {
-      if (!state.last) return '';
-      var t = state.last.tickets || [];
-      var label = state.last.label || '选号';
-      var show = t.slice(0, 60);
-      var head = '<div class="lab-result-head"><b>已生成 ' + t.length + ' 注</b>' +
-        '<span>' + esc(label) + ' · ' + esc(modeLabel(state.last.mode)) + ' · ' + (t.length * price) + ' 元（模拟）</span></div>';
-      var rows = show.map(function (nt, idx) {
-        return '<div class="pick-note lab-note"><span class="idx">' + esc(label) + ' ' + (idx + 1) + '</span>' +
-          nt.f.map(function (n) { return ball(n, 'f'); }).join('') +
-          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
-          nt.b.map(function (n) { return ball(n, 'b'); }).join('') +
-          '<span class="pred-meta">' + esc(frontMeta(nt.f, zoneCfg('front').bigThreshold)) + '</span></div>';
-      }).join('');
-      var more = t.length > show.length
-        ? '<div class="hint">仅展示前 ' + show.length + ' 注；复制和对照最新一期会使用全部 ' + t.length + ' 注。</div>'
-        : '';
-      return head + rows + more;
+    function fillField(zone) {
+      return '<label class="lab-field">' + esc(zoneLabel(zone)) + '随机补' +
+        '<input type="number" min="0" max="' + maxFillOf(zone) + '" step="1" value="' + state.fill[zone] + '" data-action="fill" data-zone="' + zone + '" title="从剩余号码中随机补几个">' +
+        '</label>';
     }
 
-    function controlsHtml(info) {
+    function controlsHtml(p) {
       var html = '';
       if (state.mode === 'budget') {
         html += '<label class="lab-field">预算（元）' +
           '<input type="number" min="2" max="10000" step="2" value="' + state.budget + '" data-action="budget">' +
           '</label>';
-        html += '<label class="lab-field">抽样偏好' +
-          '<select data-action="strategy" title="全复式在预算内时不抽样；超预算时才使用">' +
-            ['random', 'hot', 'omit', 'balance'].map(function (s) {
-              return '<option value="' + s + '"' + (state.strategy === s ? ' selected' : '') + '>' + strategyLabel(s) + '</option>';
-            }).join('') +
-          '</select></label>';
-      } else if (state.mode === 'dantuo') {
-        html += '<button type="button" class="btn btn-ghost" data-action="autofill">🎲 自动补足拖码</button>';
       }
+      html += fillField('front') + fillField('back');
+      html += '<label class="lab-field">补号偏好' +
+        '<select data-action="strategy" title="随机补号时使用的偏好">' +
+          ['random', 'hot', 'omit', 'balance'].map(function (s) {
+            return '<option value="' + s + '"' + (state.strategy === s ? ' selected' : '') + '>' + strategyLabel(s) + '</option>';
+          }).join('') +
+        '</select></label>';
+      html += '<button type="button" class="btn btn-ghost" data-action="autofill">补到最少 ' + fNeed + '+' + bNeed + '</button>';
       html += '<button type="button" class="btn btn-primary" data-action="generate">' +
-        (state.mode === 'compound' ? '生成复式' : state.mode === 'dantuo' ? '生成胆拖' : '按预算生成') + '</button>';
+        (state.mode === 'compound' ? '生成复式号码' : state.mode === 'dantuo' ? '生成胆拖号码' : '按预算生成') + '</button>';
       html += '<button type="button" class="btn btn-ghost" data-action="clear">清空号码</button>';
-      html += '<span class="lab-summary ' + (info.valid ? '' : 'invalid') + '">' + esc(headline(info)) + '</span>';
+      html += '<span class="lab-summary ' + (p.valid ? '' : 'invalid') + '">' + esc(headline(p)) + '</span>';
       return html;
     }
 
+    function specHtml() {
+      var fTotal = fixedOf('front').length + state.fill.front;
+      var bTotal = fixedOf('back').length + state.fill.back;
+      var fMin = Math.max(needOf('front'), fixedOf('front').length);
+      var bMin = Math.max(needOf('back'), fixedOf('back').length);
+      var fMax = fixedOf('front').length + maxFillOf('front');
+      var bMax = fixedOf('back').length + maxFillOf('back');
+      return '<div class="lab-spec">' +
+        '<span class="lab-spec-title">生成规格</span>' +
+        '<label>' + esc(zoneLabel('front')) + ' <input type="number" min="' + fMin + '" max="' + fMax + '" step="1" value="' + fTotal + '" data-action="total" data-zone="front" title="' + esc(zoneLabel('front')) + '固定号 + 随机补号的总个数"> 个</label>' +
+        '<span class="lab-spec-plus">+</span>' +
+        '<label>' + esc(zoneLabel('back')) + ' <input type="number" min="' + bMin + '" max="' + bMax + '" step="1" value="' + bTotal + '" data-action="total" data-zone="back" title="' + esc(zoneLabel('back')) + '固定号 + 随机补号的总个数"> 个</label>' +
+        '<span class="lab-spec-note">几加几都能直接改；' + esc(zoneLabel('front')) + '至少 ' + needOf('front') + '、' + esc(zoneLabel('back')) + '至少 ' + needOf('back') + '，补号会自动换算。</span>' +
+      '</div>';
+    }
+
+    function resultHtml() {
+      if (!state.last) return '';
+      var p = state.last.plan;
+      var s = state.last.set;
+      var head = '<div class="lab-result-head"><b>' + esc(modeLabel(state.last.mode)) + '号码</b>' +
+        '<span style="font-size:14px;color:var(--ink);font-weight:700;">' + p.totalFront + '+' + p.totalBack + ' · ' + p.notes + ' 注 · ' + p.cost + ' 元</span></div>';
+      var body;
+      if (state.last.mode === 'dantuo') {
+        body = '<div class="pick-note lab-note"><span class="idx">胆码</span>' +
+          s.fixed.front.map(function (n) { return ball(n, 'f'); }).join('') +
+          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          s.fixed.back.map(function (n) { return ball(n, 'b'); }).join('') + '</div>' +
+          '<div class="pick-note lab-note"><span class="idx">拖码</span>' +
+          (s.fill.front.length ? s.fill.front.map(function (n) { return ball(n, 'f'); }).join('') : '<span class="hint">—</span>') +
+          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          (s.fill.back.length ? s.fill.back.map(function (n) { return ball(n, 'b'); }).join('') : '<span class="hint">—</span>') + '</div>';
+      } else {
+        body = '<div class="pick-note lab-note"><span class="idx">号码</span>' +
+          s.front.map(function (n) { return ball(n, 'f'); }).join('') +
+          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          s.back.map(function (n) { return ball(n, 'b'); }).join('') + '</div>';
+      }
+      var detail = '<div class="hint">' +
+        (state.last.mode === 'dantuo'
+          ? '胆码每注必出；'
+          : '固定号始终在这张复式号码中；') +
+        '固定 ' + p.fixed.front.length + '+' + p.fixed.back.length +
+        ' 个；随机补 ' + p.fill.front + '+' + p.fill.back + ' 个。点击上方「复制结果」会复制展开后的 ' + p.notes + ' 注。</div>';
+      return head + body + detail;
+    }
+
     function render() {
-      var info = infoForMode();
+      var p = plan();
       var html = '<div class="lab-card">' +
-        '<div class="lab-head">' +
-          '<div><div class="lab-kicker">选号工作台</div><h3>先选号，再决定怎么买</h3>' +
-            '<p>复式看全部组合，胆拖看胆码，预算看金额。三种买法互不混用。</p></div>' +
-          '<div class="lab-mode-note">' + esc(hintForMode()) + '</div>' +
-        '</div>' +
+        '<div class="lab-head"><div><div class="lab-kicker">选号工作台</div><h3>' + esc(headingText()) + '</h3>' +
+          '<p>' + esc(introText()) + '</p></div>' +
+          '<div class="lab-mode-note">' + esc(hintForMode()) + '</div></div>' +
         '<div class="lab-modes" role="tablist" aria-label="选号买法">' +
           ['compound', 'dantuo', 'budget'].map(function (m) {
-            return '<button type="button" data-action="mode" data-mode="' + m + '" class="lab-mode' + (state.mode === m ? ' active' : '') + '">' + modeLabel(m) + '</button>';
-          }).join('') +
-        '</div>' +
+            return '<button type="button" data-action="mode" data-mode="' + m + '" class="lab-mode' + (state.mode === m ? ' active' : '') + '">' + fullModeLabel(m) + '</button>';
+          }).join('') + '</div>' +
         '<div class="lab-zones">' + zoneHtml('front') + zoneHtml('back') + '</div>' +
-        '<div class="lab-controls">' + controlsHtml(info) + '</div>' +
-        '<div class="lab-summary-lines">' + summaryText(info).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join('') + '</div>' +
+        specHtml() +
+        '<div class="lab-controls">' + controlsHtml(p) + '</div>' +
+        '<div class="lab-summary-lines">' + summaryText(p).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join('') + '</div>' +
         '<div class="lab-result">' + resultHtml() + '</div>' +
-        '<div class="lab-disclaimer">⚠️ 仅用于模拟选号与娱乐；复式、胆拖、预算都只改变组合数量，不改变单注中奖概率，请理性参与。</div>' +
+        '<div class="lab-disclaimer">⚠️ 仅用于模拟选号与娱乐；固定号、随机补号、复式、胆拖、预算都只改变组合数量，不改变单注中奖概率，请理性参与。单次最多生成 500 注；超过时会提示减少补号或改用预算。</div>' +
       '</div>';
       rootEl.innerHTML = html;
     }
 
-    function onPoolNumber(zone, n) {
-      var pool = poolOf(zone);
-      var i = pool.indexOf(n);
-      if (i >= 0) pool.splice(i, 1);
-      else pool.push(n);
-      clearLast();
-      render();
-    }
-
-    function onDantuoNumber(zone, n) {
-      var z = dantuoOf(zone);
-      var paint = state.paint[zone];
-      if (paint === 'lucky') {
-        if (includes(z.lucky, n)) {
-          z.lucky.splice(z.lucky.indexOf(n), 1);
-        } else if (includes(z.drag, n)) {
-          if (z.lucky.length < needOf(zone)) {
-            z.drag.splice(z.drag.indexOf(n), 1);
-            z.lucky.push(n);
-          } else if (opts.toast) {
-            opts.toast(zoneLabel(zone) + '胆码最多 ' + needOf(zone) + ' 个', false);
-          }
-        } else if (z.lucky.length >= needOf(zone)) {
-          if (opts.toast) opts.toast(zoneLabel(zone) + '胆码最多 ' + needOf(zone) + ' 个，请切换到拖码', false);
-        } else {
-          z.lucky.push(n);
-          if (z.lucky.length >= needOf(zone)) state.paint[zone] = 'drag';
-        }
+    function onFixed(zone, n) {
+      var fixed = fixedOf(zone);
+      var i = fixed.indexOf(n);
+      if (i >= 0) {
+        fixed.splice(i, 1);
       } else {
-        if (includes(z.drag, n)) {
-          z.drag.splice(z.drag.indexOf(n), 1);
-        } else if (includes(z.lucky, n)) {
-          z.lucky.splice(z.lucky.indexOf(n), 1);
-          z.drag.push(n);
-        } else {
-          z.drag.push(n);
+        if (state.mode === 'dantuo' && fixed.length >= needOf(zone)) {
+          if (opts.toast) opts.toast(zoneLabel(zone) + '胆码最多 ' + needOf(zone) + ' 个；更多号码请用随机补号', false);
+          return;
         }
+        if (fixed.length >= maxOf(zone)) {
+          if (opts.toast) opts.toast(zoneLabel(zone) + '固定号已达上限', false);
+          return;
+        }
+        fixed.push(n);
       }
+      clampFill(zone);
       clearLast();
       render();
     }
 
-    function onChip(zone, kind, n) {
-      var arr = kind === 'pool' ? poolOf(zone) : dantuoOf(zone)[kind];
-      var i = arr ? arr.indexOf(n) : -1;
-      if (i >= 0) arr.splice(i, 1);
+    function onFill(zone, value) {
+      var v = Number(value);
+      if (!isFinite(v)) v = 0;
+      state.fill[zone] = Math.max(0, Math.min(maxFillOf(zone), Math.floor(v)));
       clearLast();
       render();
     }
 
-    function autoFillDantuo() {
+    function onTotal(zone, value) {
+      var v = Number(value);
+      if (!isFinite(v)) v = needOf(zone);
+      v = Math.floor(v);
+      var fixedCount = fixedOf(zone).length;
+      var minTotal = Math.max(needOf(zone), fixedCount);
+      var maxTotal = fixedCount + maxFillOf(zone);
+      if (v < minTotal) v = minTotal;
+      if (v > maxTotal) v = maxTotal;
+      state.fill[zone] = Math.max(0, v - fixedCount);
+      clampFill(zone);
+      clearLast();
+      render();
+    }
+
+    function autoMinFill() {
       ['front', 'back'].forEach(function (zone) {
-        var z = dantuoOf(zone);
-        var missing = needOf(zone) - z.lucky.length - z.drag.length;
-        if (missing <= 0) return;
-        var pool = [];
-        for (var n = 1; n <= maxOf(zone); n++) {
-          if (!includes(z.lucky, n) && !includes(z.drag, n)) pool.push(n);
-        }
-        var fill = Core.pickFill(
-          { lucky: z.lucky.slice(), drag: pool, fillNeed: missing },
-          Object.assign({}, zoneCfg(zone), { key: zone }),
-          'random',
-          opts.getStats ? opts.getStats() : {},
-          Math.random
-        );
-        z.drag = z.drag.concat(fill).sort(function (a, b) { return a - b; });
-        state.paint[zone] = 'drag';
+        state.fill[zone] = minFillOf(zone);
+        clampFill(zone);
       });
       clearLast();
       render();
-      if (opts.toast) opts.toast('已把每个区的拖码补到所需数量，可继续调整', true);
+      if (opts.toast) opts.toast('已补到最少 ' + fNeed + '+' + bNeed + '，可继续增加补号', true);
+    }
+
+    function switchMode(next) {
+      if (next === state.mode) return;
+      if (next === 'dantuo') {
+        var trimmed = false;
+        ['front', 'back'].forEach(function (zone) {
+          if (state.fixed[zone].length > needOf(zone)) {
+            state.fixed[zone] = state.fixed[zone].slice(0, needOf(zone));
+            trimmed = true;
+          }
+        });
+        if (trimmed && opts.toast) opts.toast('胆拖模式的胆码每个区最多 ' + fNeed + '+' + bNeed + ' 个，已保留前面的号码', false);
+      }
+      state.mode = next;
+      ['front', 'back'].forEach(function (zone) {
+        clampFill(zone);
+      });
+      clearLast();
+      render();
     }
 
     function generate() {
-      var info = infoForMode();
-      if (!info.valid) {
-        if (opts.toast) opts.toast(info.errors[0] || '请先选号', false);
+      var p = plan();
+      if (!p.valid) {
+        if (opts.toast) opts.toast(p.errors[0] || '请先选固定号并填写补号数量', false);
         return;
       }
-      if (state.mode !== 'budget' && info.tooMany) {
-        if (opts.toast) opts.toast('共 ' + info.totalCombinations + ' 注，超过 ' + info.maxTickets + ' 注上限，请减少号码或改用预算选号', false);
-        return;
-      }
-      var res;
-      if (state.mode === 'compound') {
-        res = Core.generate(selectionForMode(), cfg, 'compound');
-      } else if (state.mode === 'budget') {
-        res = Core.generate(selectionForMode(), cfg, 'budget', {
-          budget: state.budget,
-          strategy: state.strategy,
-          stats: opts.getStats ? opts.getStats() : {}
-        });
-      } else {
-        res = Core.generate(selectionForMode(), cfg, 'full');
-      }
+      var res = Core.generateChoice(kind(), selection(), cfg, {
+        budget: state.budget,
+        strategy: state.strategy,
+        stats: opts.getStats ? opts.getStats() : {}
+      });
       if (!res.ok) {
         if (opts.toast) opts.toast(res.errors[0] || '生成失败', false);
         return;
       }
-      var label = state.mode === 'compound' ? '复式' : state.mode === 'dantuo' ? '胆拖' : '预算';
+      var label = modeLabel(state.mode);
       state.last = {
         mode: state.mode,
         label: label,
-        tickets: res.tickets
+        tickets: res.tickets,
+        set: res.set,
+        plan: res.plan
       };
       render();
       if (opts.onGenerate) {
@@ -423,72 +396,37 @@
           mode: state.mode,
           requested: res.requested,
           produced: res.tickets.length,
-          totalCombinations: res.totalCombinations
+          totalCombinations: res.totalCombinations,
+          notes: res.plan.notes,
+          cost: res.plan.cost
         });
       }
       if (opts.toast) {
-        var msg = '已生成 ' + res.tickets.length + ' 注 · ' + (res.tickets.length * price) + ' 元（模拟）';
-        if (state.mode === 'budget') {
-          msg = '预算 ' + state.budget + ' 元 → 已生成 ' + res.tickets.length + ' 注 · ' + (res.tickets.length * price) + ' 元（模拟）';
-          if (!res.withinBudget) msg += '；全复式需 ' + res.fullCost + ' 元';
-          else if (res.capLimited) msg += '；单次最多 ' + res.maxTickets + ' 注';
-        } else if (res.produced < res.requested) {
-          msg += '（候选空间不足，已尽量去重）';
-        }
+        var msg = label + '号码：' + res.plan.totalFront + '+' + res.plan.totalBack + ' · ' + res.plan.notes + ' 注 · ' + res.plan.cost + ' 元（模拟）';
+        if (state.mode === 'budget' && res.plan.capped) msg += '；已按预算减少补号';
         opts.toast(msg, true);
       }
-    }
-
-    function switchMode(next) {
-      if (next === state.mode) return;
-      var poolHas = state.pool.front.length || state.pool.back.length;
-      var dantuoHas = state.dantuo.front.lucky.length || state.dantuo.front.drag.length ||
-        state.dantuo.back.lucky.length || state.dantuo.back.drag.length;
-      if (next === 'dantuo' && !dantuoHas && poolHas) {
-        state.dantuo.front.drag = state.pool.front.slice();
-        state.dantuo.back.drag = state.pool.back.slice();
-      }
-      if ((next === 'compound' || next === 'budget') && !poolHas && dantuoHas) {
-        state.pool.front = state.dantuo.front.lucky.concat(state.dantuo.front.drag).sort(function (a, b) { return a - b; });
-        state.pool.back = state.dantuo.back.lucky.concat(state.dantuo.back.drag).sort(function (a, b) { return a - b; });
-      }
-      state.mode = next;
-      clearLast();
-      render();
     }
 
     rootEl.addEventListener('click', function (ev) {
       var t = ev.target;
       var numEl = closestAction(t, rootEl, 'num');
       if (numEl) {
-        var zone = numEl.getAttribute('data-zone');
-        var n = Number(numEl.getAttribute('data-num'));
-        if (state.mode === 'dantuo') onDantuoNumber(zone, n);
-        else onPoolNumber(zone, n);
+        onFixed(numEl.getAttribute('data-zone'), Number(numEl.getAttribute('data-num')));
         return;
       }
       var chipEl = closestAction(t, rootEl, 'chip');
       if (chipEl) {
-        onChip(chipEl.getAttribute('data-zone'), chipEl.getAttribute('data-kind'), Number(chipEl.getAttribute('data-num')));
-        return;
-      }
-      var paintEl = closestAction(t, rootEl, 'paint');
-      if (paintEl) {
-        state.paint[paintEl.getAttribute('data-zone')] = paintEl.getAttribute('data-paint');
-        render();
+        onFixed(chipEl.getAttribute('data-zone'), Number(chipEl.getAttribute('data-num')));
         return;
       }
       var modeEl = closestAction(t, rootEl, 'mode');
-      if (modeEl) {
-        switchMode(modeEl.getAttribute('data-mode'));
-        return;
-      }
-      if (closestAction(t, rootEl, 'autofill')) { autoFillDantuo(); return; }
+      if (modeEl) { switchMode(modeEl.getAttribute('data-mode')); return; }
+      if (closestAction(t, rootEl, 'autofill')) { autoMinFill(); return; }
       if (closestAction(t, rootEl, 'generate')) { generate(); return; }
       if (closestAction(t, rootEl, 'clear')) {
-        state.pool = { front: [], back: [] };
-        state.dantuo = { front: { lucky: [], drag: [] }, back: { lucky: [], drag: [] } };
-        state.paint = { front: 'lucky', back: 'lucky' };
+        state.fixed = { front: [], back: [] };
+        state.fill = { front: 0, back: 0 };
         clearLast();
         render();
       }
@@ -496,13 +434,18 @@
 
     rootEl.addEventListener('change', function (ev) {
       var t = ev.target;
-      if (t && t.getAttribute('data-action') === 'strategy') {
-        state.strategy = t.value;
-        clearLast();
-        render();
-      } else if (t && t.getAttribute('data-action') === 'budget') {
+      if (!t) return;
+      if (t.getAttribute('data-action') === 'total') {
+        onTotal(t.getAttribute('data-zone'), t.value);
+      } else if (t.getAttribute('data-action') === 'fill') {
+        onFill(t.getAttribute('data-zone'), t.value);
+      } else if (t.getAttribute('data-action') === 'budget') {
         var v = Number(t.value);
         state.budget = isFinite(v) ? Math.max(2, Math.min(10000, v)) : 2;
+        clearLast();
+        render();
+      } else if (t.getAttribute('data-action') === 'strategy') {
+        state.strategy = t.value;
         clearLast();
         render();
       }
@@ -511,12 +454,12 @@
     render();
     return {
       clear: function () {
-        state.pool = { front: [], back: [] };
-        state.dantuo = { front: { lucky: [], drag: [] }, back: { lucky: [], drag: [] } };
+        state.fixed = { front: [], back: [] };
+        state.fill = { front: 0, back: 0 };
         state.last = null;
         render();
       },
-      getSelection: function () { return selectionForMode(); }
+      getSelection: function () { return selection(); }
     };
   }
 

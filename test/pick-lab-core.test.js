@@ -95,7 +95,7 @@ test('全组合展开：每注含幸运号、无重复、按序', () => {
   });
 });
 
-test('单注补全与抽 N 注：去重且全部含幸运号', () => {
+test('旧接口：单注与抽 N 注去重且全部含胆码', () => {
   const sel = {
     front: { lucky: [3, 18], drag: [5, 9, 22, 27, 31] },
     back: { lucky: [7], drag: [2, 11] }
@@ -126,7 +126,7 @@ test('单注补全与抽 N 注：去重且全部含幸运号', () => {
   });
 });
 
-test('全组合超上限时拒绝，抽 N 注自动截断', () => {
+test('旧接口：全组合超上限时拒绝，抽 N 注自动截断', () => {
   const sel = {
     front: { lucky: [1], drag: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] },
     back: { lucky: [1], drag: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
@@ -162,6 +162,49 @@ test('双色球同构：锁蓝球 + 红球胆拖', () => {
   });
 });
 
+test('普通复式：前区 8 个 + 后区 4 个 = 336 注', () => {
+  const sel = {
+    front: { lucky: [], drag: [1, 2, 3, 4, 5, 6, 7, 8] },
+    back: { lucky: [], drag: [1, 2, 3, 4] }
+  };
+  const info = Core.compoundInfo(sel, DLT_CFG);
+  assert.equal(info.valid, true);
+  assert.equal(info.totalCombinations, 336);
+  assert.equal(info.cost, 672);
+  const res = Core.generate(sel, DLT_CFG, 'compound');
+  assert.equal(res.ok, true);
+  assert.equal(res.tickets.length, 336);
+  const seen = new Set();
+  res.tickets.forEach((t) => {
+    assert.equal(t.f.length, 5);
+    assert.equal(t.b.length, 2);
+    const key = t.f.join(',') + '|' + t.b.join(',');
+    assert.ok(!seen.has(key));
+    seen.add(key);
+  });
+});
+
+test('预算反推：20 元最多 10 注，预算内全复式全部生成', () => {
+  const sel = {
+    front: { lucky: [], drag: [1, 2, 3, 4, 5, 6, 7, 8] },
+    back: { lucky: [], drag: [1, 2, 3, 4] }
+  };
+  const info = Core.budgetInfo(sel, DLT_CFG, 20);
+  assert.equal(info.valid, true);
+  assert.equal(info.maxNotes, 10);
+  assert.equal(info.totalCombinations, 336);
+  assert.equal(info.withinBudget, false);
+  const res = Core.generateBudget(sel, DLT_CFG, { budget: 20, strategy: 'random' });
+  assert.equal(res.ok, true);
+  assert.equal(res.tickets.length, 10);
+  assert.equal(new Set(res.tickets.map((t) => t.f.join(',') + '|' + t.b.join(','))).size, 10);
+
+  const enough = Core.generateBudget(sel, DLT_CFG, { budget: 1000 });
+  assert.equal(enough.ok, true);
+  assert.equal(enough.tickets.length, 336);
+  assert.equal(enough.withinBudget, true);
+});
+
 test('两页均已接入实验室脚本与入口', () => {
   const pages = [
     { file: '大乐透历史数据分析.html', app: 'js/dlt-app.js' },
@@ -177,5 +220,140 @@ test('两页均已接入实验室脚本与入口', () => {
     const code = fs.readFileSync(path.join(ROOT, app), 'utf8');
     assert.ok(code.includes('initPickLab'), app + ' 未初始化实验室');
     assert.ok(code.includes('pickCheckResult'), app + ' 未使用独立对照区域');
+    const lab = fs.readFileSync(path.join(ROOT, 'js/pick-lab.js'), 'utf8');
+    ['复式', '胆拖', '预算'].forEach((label) => {
+      assert.ok(lab.includes(label), '实验室缺少买法：' + label);
+    });
   });
+});
+
+
+test('v2：固定号 + 随机补号生成一张复式号码（6+3 / 6+4 / 任意几加几）', () => {
+  const sel64 = {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 2 }
+  };
+  const p64 = Core.planChoice('compound', sel64, DLT_CFG);
+  assert.equal(p64.valid, true);
+  assert.equal(p64.totalFront, 6);
+  assert.equal(p64.totalBack, 4);
+  assert.equal(p64.notes, 36);
+  assert.equal(p64.cost, 72);
+
+  const sel63 = {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 1 }
+  };
+  const p63 = Core.planChoice('compound', sel63, DLT_CFG);
+  assert.equal(p63.valid, true);
+  assert.equal(p63.totalFront, 6);
+  assert.equal(p63.totalBack, 3);
+  assert.equal(p63.notes, 18);
+  assert.equal(p63.cost, 36);
+
+  const sel74 = {
+    front: { fixed: [1, 2], fill: 5 },
+    back: { fixed: [1, 2], fill: 2 }
+  };
+  const p74 = Core.planChoice('compound', sel74, DLT_CFG);
+  assert.equal(p74.valid, true);
+  assert.equal(p74.totalFront, 7);
+  assert.equal(p74.totalBack, 4);
+  assert.equal(p74.notes, 126);
+  assert.equal(p74.cost, 252);
+
+  const g = Core.generateChoice('compound', sel64, DLT_CFG);
+  assert.equal(g.ok, true);
+  assert.equal(g.tickets.length, 36);
+  assert.equal(new Set(g.tickets.map((t) => t.f.join(',') + '|' + t.b.join(','))).size, 36);
+  assert.ok(g.set.front.includes(1) && g.set.front.includes(2));
+  assert.ok(g.set.back.includes(1) && g.set.back.includes(2));
+  g.tickets.forEach((t) => {
+    assert.equal(t.f.length, 5);
+    assert.equal(t.b.length, 2);
+    t.f.forEach((n) => assert.ok(g.set.front.includes(n)));
+    t.b.forEach((n) => assert.ok(g.set.back.includes(n)));
+  });
+});
+
+test('v2：双色球固定红蓝球 + 随机补号', () => {
+  const sel = {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 2 }
+  };
+  const p = Core.planChoice('compound', sel, SSQ_CFG);
+  assert.equal(p.valid, true);
+  assert.equal(p.totalFront, 6);
+  assert.equal(p.totalBack, 4);
+  assert.equal(p.notes, 4);
+  assert.equal(p.cost, 8);
+
+  const g = Core.generateChoice('compound', sel, SSQ_CFG);
+  assert.equal(g.ok, true);
+  assert.equal(g.tickets.length, 4);
+  assert.ok(g.set.front.includes(1) && g.set.front.includes(2));
+  assert.ok(g.set.back.includes(1) && g.set.back.includes(2));
+  g.tickets.forEach((t) => {
+    assert.equal(t.f.length, 6);
+    assert.equal(t.b.length, 1);
+    t.f.forEach((n) => assert.ok(g.set.front.includes(n)));
+    t.b.forEach((n) => assert.ok(g.set.back.includes(n)));
+  });
+});
+
+test('v2：胆拖固定号作胆、随机补号作拖', () => {
+  const sel = {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 0 }
+  };
+  const p = Core.planChoice('dantuo', sel, DLT_CFG);
+  assert.equal(p.valid, true);
+  assert.equal(p.totalFront, 6);
+  assert.equal(p.totalBack, 2);
+  assert.equal(p.notes, 4);
+  assert.equal(p.cost, 8);
+
+  const g = Core.generateChoice('dantuo', sel, DLT_CFG);
+  assert.equal(g.ok, true);
+  assert.equal(g.tickets.length, 4);
+  g.tickets.forEach((t) => {
+    assert.equal(t.f.length, 5);
+    assert.ok(t.f.includes(1) && t.f.includes(2));
+    assert.equal(t.b.length, 2);
+  });
+
+  const bad = Core.planChoice('dantuo', {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 2 }
+  }, DLT_CFG);
+  assert.equal(bad.valid, false, '胆码已满时不应再补拖码');
+});
+
+test('v2：预算模式按固定号和最多补号自动缩减', () => {
+  const sel = {
+    front: { fixed: [1, 2], fill: 4 },
+    back: { fixed: [1, 2], fill: 2 }
+  };
+  const p20 = Core.planChoice('budget', sel, DLT_CFG, { budget: 20 });
+  assert.equal(p20.valid, true);
+  assert.equal(p20.fill.front, 3);
+  assert.equal(p20.fill.back, 2);
+  assert.equal(p20.totalFront, 5);
+  assert.equal(p20.totalBack, 4);
+  assert.equal(p20.notes, 6);
+  assert.equal(p20.cost, 12);
+  assert.equal(p20.capped, true);
+
+  const p1000 = Core.planChoice('budget', sel, DLT_CFG, { budget: 1000 });
+  assert.equal(p1000.valid, true);
+  assert.equal(p1000.fill.front, 4);
+  assert.equal(p1000.fill.back, 2);
+  assert.equal(p1000.notes, 36);
+  assert.equal(p1000.cost, 72);
+  assert.equal(p1000.capped, false);
+
+  const g = Core.generateChoice('budget', sel, DLT_CFG, { budget: 20 });
+  assert.equal(g.ok, true);
+  assert.equal(g.tickets.length, 6);
+  assert.equal(g.plan.cost, 12);
 });
