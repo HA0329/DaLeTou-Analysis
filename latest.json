@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-09T00:19:42.535Z",
+  "updatedAt": "2026-12-10T04:39:58.890Z",
   "dlt": {
-    "latest": "26140",
-    "latestDate": "2026-12-07",
-    "count": 2958,
+    "latest": "26141",
+    "latestDate": "2026-12-09",
+    "count": 2959,
     "source": "sina",
     "sourceName": "新浪彩票开奖数据",
-    "generatedAt": "2026-12-07T14:37:51.080Z"
+    "generatedAt": "2026-12-10T04:39:58.890Z"
   },
   "ssq": {
     "latest": "2026141",
