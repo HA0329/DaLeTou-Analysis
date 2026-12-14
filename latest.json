@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-13T05:24:34.727Z",
+  "updatedAt": "2026-12-14T04:36:55.127Z",
   "dlt": {
     "latest": "26142",
     "latestDate": "2026-12-12",
@@ -10,11 +10,11 @@
     "generatedAt": "2026-12-13T05:24:34.727Z"
   },
   "ssq": {
-    "latest": "2026142",
-    "latestDate": "2026-12-10",
-    "count": 3539,
+    "latest": "2026143",
+    "latestDate": "2026-12-13",
+    "count": 3540,
     "source": "sina",
     "sourceName": "新浪彩票",
-    "generatedAt": "2026-12-11T06:49:20.678Z"
+    "generatedAt": "2026-12-14T04:36:55.127Z"
   }
 }
