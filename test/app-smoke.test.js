@@ -20,7 +20,7 @@ const rawData = Shared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'data.j
 function bootPage(opts) {
   const env = createSandbox(Object.assign({ rawData }, opts));
   vm.createContext(env.sandbox);
-  ['js/dlt-shared.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;
@@ -33,7 +33,7 @@ test('页面初始化：不抛异常且各面板都有内容', () => {
   const g = env.getEl;
 
   assert.match(text(g('overview')), /数据总期数/, '概览卡片未渲染');
-  assert.match(text(g('heroSub')), /数据范围：第/, '页头摘要未渲染');
+  assert.match(text(g('heroSub')), /覆盖第 \d{5} 期/, '页头摘要未渲染');
   assert.match(text(g('latestDraw')), /第 \d{5} 期/, '最新一期未渲染');
   assert.match(text(g('latestAnnounce')), /奖级/, '开奖公告未渲染');
   assert.match(text(g('poolCards')), /奖池/, '奖池卡片未渲染');
@@ -176,7 +176,7 @@ test('模拟选号：对照最新一期判定中奖', () => {
   env.getEl('btnRandom').fire('click');
   assert.match(text(env.getEl('pickResult')), /随机 1/, '应生成 5 注选号');
   env.getEl('btnPickCheck').fire('click');
-  const out = text(env.getEl('pickResult'));
+  const out = text(env.getEl('pickCheckResult'));
   assert.match(out, /对照第 \d{5} 期/, '应显示对照期号');
   assert.match(out, /固定奖合计/, '应显示固定奖合计');
   assert.match(out, /投入 10 元/, '应按 5 注 × 2 元统计投入');

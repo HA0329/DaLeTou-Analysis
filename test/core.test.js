@@ -104,6 +104,18 @@ test('computeAll：奖金与返奖率', () => {
   assert.equal(ps.upgradedDraws, 0);
 });
 
+test('computePrizeStats：缺失销量不进入返奖率统计', () => {
+  const rows = [
+    ['00003', '2020-01-03', [1, 2, 3, 4, 5], [1, 2], 100000000, null, [['一等奖', 1, 5000000]]],
+    ['00002', '2020-01-02', [1, 2, 3, 4, 6], [1, 3], 200000000, 2000, []],
+    ['00001', '2020-01-01', [10, 20, 30, 34, 35], [5, 12], 300000000, 3000, []]
+  ];
+  const S = Core.computeAll(rows);
+  assert.equal(S.prizeStats.missingSales, 1);
+  assert.equal(S.prizeStats.payout.length, 0);
+  assert.equal(S.prizeStats.totalSales, 0);
+});
+
 test('computeAll：空数据抛错', () => {
   assert.throws(() => Core.computeAll([]), /数据为空/);
 });

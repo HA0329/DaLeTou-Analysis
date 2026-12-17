@@ -1,21 +1,27 @@
 {
   "name": "daletou-analysis",
-  "version": "1.4.0",
-  "description": "大乐透历史开奖数据分析：网页应用 + 独立数据文件（data.js）+ 零依赖本地服务器",
+  "version": "2.2.0",
+  "description": "大乐透 / 双色球历史开奖数据分析：双彩种一键切换、网页应用 + 独立数据文件 + 零依赖本地服务器",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "update": "node update.js",
     "update:full": "node update.js --full",
     "check": "node update.js --check",
-    "test": "node --test \"test/*.test.js\"",
-    "lint": "node --check server.js && node --check update.js && node --check sw.js && node --check js/dlt-shared.js && node --check js/dlt-core.js && node --check js/dlt-charts.js && node --check js/dlt-check.js && node --check js/dlt-app.js"
+    "test": "node --test",
+    "lint": "node tools/lint.js",
+    "update:ssq": "node update-ssq.js",
+    "check:ssq": "node update-ssq.js --check",
+    "manifest": "node tools/write-latest.js",
+    "stamp": "node tools/stamp-version.js",
+    "verify:version": "node tools/stamp-version.js --check"
   },
   "engines": {
     "node": ">=18"
   },
   "keywords": [
     "super-lotto",
+    "双色球",
     "大乐透",
     "lottery",
     "data-analysis",

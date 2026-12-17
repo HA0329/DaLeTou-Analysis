@@ -24,6 +24,8 @@
   var ZHCW_API = 'https://jc.zhcw.com/port/client_json.php';
   var ZHCW_LOTTERY_ID = 281;          // 中彩网彩种编号：超级大乐透
   var ZHCW_ISSUE_COUNT = 3000;        // 足够覆盖全部历史（当前约 2958 期）
+  var SINA_API = 'https://mix.lottery.sina.com.cn/gateway/index/entry';
+  var SINA_LOTTO_TYPE = 201;          // 新浪彩票彩种编号：超级大乐透
   var PAGE_SIZE = 100;
   var DEFAULT_TIMEOUT = 15000;
   var USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
@@ -35,10 +37,20 @@
     var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
+  function toOptional(v) {
+    if (v == null || String(v).trim() === '' || String(v).trim() === '---') return null;
+    var n = Number(String(v).replace(/,/g, ''));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
   function splitNums(s) {
     return String(s == null ? '' : s).trim().split(/\s+/).filter(Boolean).map(Number);
   }
   function issueKey(v) { return String(v == null ? '' : v).trim(); }
+  function itemIssue(adapter, it) {
+    if (adapter.id === 'zhcw') return issueKey(it.issue);
+    if (adapter.id === 'sina') return issueKey(it.issueNo);
+    return issueKey(it.lotteryDrawNum);
+  }
 
   // ---------- 中彩网记录 → 紧凑行 ----------
   // 中彩网字段：issue / openTime / frontWinningNum / backWinningNum /
@@ -65,7 +77,7 @@
         prizes.push([name + '(追加)', toNum(add.awardNum), toNum(add.awardMoney)]);
       }
     });
-    return [issue, String(it.openTime || '').slice(0, 10), front, back, toNum(it.prizePoolMoney), toNum(it.saleMoney), prizes];
+    return [issue, String(it.openTime || '').slice(0, 10), front, back, toOptional(it.prizePoolMoney), toOptional(it.saleMoney), prizes];
   }
 
   // ---------- HTTP ----------
@@ -92,7 +104,10 @@
         headers: opts.headers || { 'Accept': 'application/json, text/javascript, */*; q=0.01' },
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (res) {
-        return res.text().then(function (text) {
+        var body = typeof res.text === 'function'
+          ? res.text()
+          : res.json().then(function (obj) { return JSON.stringify(obj); });
+        return body.then(function (text) {
           if (!res.ok) throw httpError(res, text);
           var trimmed = String(text).trim();
           if (!trimmed) throw new Error('接口返回空内容（可能被 WAF 拦截）');
@@ -146,14 +161,17 @@
     request: function (pageNo, opts) {
       var base = opts.sportteryBase || SPORTTERY_API;
       var url = base + (base.indexOf('?') < 0 ? '?' : '&') + 'gameNo=85&provinceId=0&pageSize=' + (opts.pageSize || PAGE_SIZE) + '&isVerify=1&pageNo=' + pageNo;
+      // 浏览器端只发送 CORS 安全头，避免触发预检（官网对 OPTIONS 的支持并不稳定）；
+      // Node（update.js / CI）才附带 UA / Referer / X-Requested-With 以降低被 WAF 拦截的概率。
+      var headers = { 'Accept': 'application/json, text/javascript, */*; q=0.01' };
+      if (!isBrowser()) {
+        headers['User-Agent'] = USER_AGENT;
+        headers['Referer'] = 'https://static.sporttery.cn/';
+        headers['X-Requested-With'] = 'XMLHttpRequest';
+      }
       return requestJson(url, {
         timeout: opts.timeout, retries: opts.retries,
-        headers: {
-          'User-Agent': USER_AGENT,
-          'Referer': 'https://static.sporttery.cn/',
-          'Accept': 'application/json, text/javascript, */*; q=0.01',
-          'X-Requested-With': 'XMLHttpRequest'
-        }
+        headers: headers
       });
     },
     parse: function (j) {
@@ -187,8 +205,75 @@
     toRow: zhcwToRow
   };
 
-  var ADAPTERS = { sporttery: SPORTTERY, zhcw: ZHCW };
-  var SOURCE_ORDER = ['sporttery', 'zhcw'];
+  var SINA = {
+    id: 'sina',
+    name: '新浪彩票开奖数据',
+    note: '公开接口，含奖池 / 销量 / 完整奖级；GitHub Actions 可直连，仅支持增量',
+    pageSize: 50,
+    listUrl: function (pageNo, pageSize) {
+      return SINA_API + '?format=json&__caller__=wap&__version__=1.0.0&__verno__=10000&dpc=1' +
+        '&cat1=gameOpenList&lottoType=' + SINA_LOTTO_TYPE + '&paginationType=1&page=' + pageNo + '&pageSize=' + pageSize;
+    },
+    detailUrl: function (issue) {
+      return SINA_API + '?format=json&__caller__=wap&__version__=1.0.0&__verno__=10000&dpc=1' +
+        '&cat1=gameOpenInfo&lottoType=' + SINA_LOTTO_TYPE + '&issueNo=' + encodeURIComponent(issue);
+    },
+    request: function (pageNo, opts) {
+      // 新浪接口的 ACAO 只允许 sina.com.cn，浏览器端跨域不可用；CI / Node 直连正常。
+      if (isBrowser()) return Promise.reject(new Error('浏览器端受 CORS 限制，跳过新浪源'));
+      return requestJson(this.listUrl(pageNo, opts.pageSize || this.pageSize), {
+        timeout: opts.timeout, retries: opts.retries,
+        headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT, 'Referer': 'https://lotto.sina.cn/' }
+      });
+    },
+    parse: function (j) {
+      if (!j || !j.result || !Array.isArray(j.result.data)) {
+        throw new Error(j && j.result && j.result.status ? j.result.status.msg : '新浪接口返回格式异常');
+      }
+      var page = j.result.pagination || {};
+      return { list: j.result.data, total: Number(page.totalCount) || j.result.data.length };
+    },
+    detail: function (issue, opts) {
+      return requestJson(this.detailUrl(issue), {
+        timeout: (opts && opts.timeout) || 12000,
+        retries: (opts && opts.retries) == null ? 1 : opts.retries,
+        headers: { 'Accept': 'application/json', 'User-Agent': USER_AGENT, 'Referer': 'https://lotto.sina.cn/' }
+      }).then(function (j) {
+        if (!j || !j.result || !j.result.data || !j.result.data.issueNo) throw new Error('新浪第 ' + issue + ' 期详情缺失');
+        return j.result.data;
+      });
+    },
+    // 新浪列表只含号码；奖池 / 销量 / 奖级需要逐期取详情（增量通常只有 1~3 期）。
+    enrich: function (list, opts) {
+      var out = [], i = 0;
+      function step() {
+        if (i >= list.length) return Promise.resolve(out);
+        var issue = issueKey(list[i++].issueNo);
+        return SINA.detail(issue, opts).then(function (d) { out.push(d); return step(); });
+      }
+      return step();
+    },
+    toRow: function (it) {
+      var issue = issueKey(it.issueNo);
+      if (!/^\d{5}$/.test(issue)) throw new Error('新浪期号异常：' + it.issueNo);
+      var front = splitNums((it.redResults || []).join(' '));
+      var back = splitNums((it.blueResults || []).join(' '));
+      if (front.length !== Shared.FRONT_PICK || back.length !== Shared.BACK_PICK) {
+        throw new Error('第 ' + issue + ' 期开奖号码异常：' + it.redResults + ' / ' + it.blueResults);
+      }
+      var prizes = [];
+      (it.prizeList || []).forEach(function (p) {
+        var desc = String(p && p.prizeDesc || '').trim();
+        if (!desc) return;
+        var name = desc.replace(/^追加/, '') + (desc.indexOf('追加') === 0 ? '(追加)' : '');
+        prizes.push([name, toNum(p.prizeCount), toNum(p.prizeMoney)]);
+      });
+      return [issue, String(it.openTime || '').slice(0, 10), front, back, toOptional(it.poolMoney), toOptional(it.saleMoney), prizes];
+    }
+  };
+
+  var ADAPTERS = { sina: SINA, sporttery: SPORTTERY, zhcw: ZHCW };
+  var SOURCE_ORDER = ['sina', 'sporttery', 'zhcw'];
 
   // ---------- 抓取 ----------
   function fetchPage(adapter, pageNo, opts) {
@@ -220,7 +305,7 @@
         if (total === null) total = res.total;
         for (var i = 0; i < res.list.length; i++) {
           var it = res.list[i];
-          var key = adapter.id === 'zhcw' ? issueKey(it.issue) : issueKey(it.lotteryDrawNum);
+          var key = itemIssue(adapter, it);
           if (existingSet[key]) { stopped = true; break; }
           all.push(it);
         }
@@ -237,7 +322,7 @@
   function dedupe(list, adapter) {
     var seen = Object.create(null), out = [];
     list.forEach(function (it) {
-      var key = adapter.id === 'zhcw' ? issueKey(it.issue) : issueKey(it.lotteryDrawNum);
+      var key = itemIssue(adapter, it);
       if (seen[key]) return;
       seen[key] = true;
       out.push(it);
@@ -283,7 +368,7 @@
    * 更新数据：按顺序尝试各数据源，返回 { rows, added, source, sourceName, mode, total }
    * @param {object} opts
    *   existingRows: 现有数据（最新在前）
-   *   sources: 数据源顺序，默认 ['sporttery','zhcw']
+   *   sources: 数据源顺序，默认 ['sina','sporttery','zhcw']
    *   full: 是否强制全量重建
    *   maxNewPages: 增量最多翻页数（默认 5）
    *   onProgress: (done,total,sourceId) => void
@@ -323,8 +408,12 @@
       // 先探测一张，快速跳过不可用源
       return fetchPage(adapter, 1, { pageSize: 2, timeout: ctx.timeout, retries: 0, sportteryBase: ctx.sportteryBase, jsonp: ctx.jsonp })
         .then(function (probe) {
+          // 新浪只提供增量详情；全量重建或空库交给官网 / 中彩网。
+          if (adapter.id === 'sina' && (opts.full || !existing.length)) {
+            throw new Error('新浪源只用于增量更新，全量重建请使用官网或中彩网');
+          }
           var existingSet = Object.create(null);
-          var latest = issueKey(adapter.id === 'zhcw' ? probe.list[0].issue : probe.list[0].lotteryDrawNum);
+          var latest = itemIssue(adapter, probe.list[0]);
           existing.forEach(function (r) { existingSet[String(r[0])] = true; });
 
           if (!opts.full && existing.length && existingSet[latest]) {
@@ -341,11 +430,14 @@
               var fresh = dedupe(res.list, adapter);
               var gap = res.total != null && res.total > existing.length + fresh.length + 5;
               if (res.stopped && gap) {
+                if (adapter.id === 'sina') throw new Error('新浪源检测到期号缺口，改用其他数据源全量重建');
                 return fetchAll(adapter, ctx).then(function (all) {
                   return buildResult(adapter, all.list, existing, opts, 'full', all.total);
                 });
               }
-              return buildResult(adapter, fresh, existing, opts, 'incremental', res.total);
+              return Promise.resolve(adapter.enrich ? adapter.enrich(fresh, ctx) : fresh).then(function (enriched) {
+                return buildResult(adapter, enriched, existing, opts, 'incremental', res.total);
+              });
             });
           }
 
@@ -387,13 +479,15 @@
   // 数据源健康检查（用于「数据诊所」与 CI 日志）
   function health(opts) {
     opts = opts || {};
-    var tasks = SOURCE_ORDER.map(function (id) {
+    // 新浪源只支持 Node 直连（浏览器受 ACAO 限制），数据诊所里不展示它。
+    var ids = SOURCE_ORDER.filter(function (id) { return !(isBrowser() && id === 'sina'); });
+    var tasks = ids.map(function (id) {
       var adapter = ADAPTERS[id];
       var t0 = Date.now();
       return fetchPage(adapter, 1, { pageSize: 2, timeout: opts.timeout || 8000, retries: 0, sportteryBase: opts.sportteryBase, jsonp: opts.jsonp })
         .then(function (res) {
           var first = res.list[0];
-          var issue = adapter.id === 'zhcw' ? first.issue : first.lotteryDrawNum;
+          var issue = itemIssue(adapter, first);
           return { id: id, name: adapter.name, ok: true, latency: Date.now() - t0, latest: issue, total: res.total };
         })
         .catch(function (e) {

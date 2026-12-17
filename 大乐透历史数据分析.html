@@ -2,21 +2,34 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="中国体育彩票超级大乐透历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。数据来自体彩官网，零依赖本地运行。">
-<meta name="theme-color" content="#e23a3a">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
+<meta name="theme-color" content="#9d0a22">
 <title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e23a3a'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E7%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/styles.css?v=2.2.0">
 </head>
 <body>
 
+<noscript><div class="noscript">本页面需要启用 JavaScript 才能计算统计指标、绘制图表和判定中奖。</div></noscript>
+
 <header class="topbar">
   <div class="tb-inner">
-    <a class="brand" href="#top">🎱 大乐透分析<span class="brand-sub">历史数据</span></a>
+    <a class="brand" href="#top" aria-label="大乐透历史开奖数据分析首页">
+      <img class="brand-logo" src="assets/logo.svg" alt="" width="30" height="30">
+      <span class="brand-text">
+        <span class="brand-name">大乐透分析</span>
+        <span class="brand-sub">历史开奖数据</span>
+      </span>
+    </a>
+    <div class="game-switch" role="tablist" aria-label="彩种切换">
+      <a href="大乐透历史数据分析.html" role="tab" aria-selected="true" aria-current="page" class="active">大乐透</a>
+      <a href="双色球历史数据分析.html" role="tab" aria-selected="false">双色球</a>
+    </div>
     <div class="tb-actions">
-      <span class="data-chip" id="dataChip" title="数据来源与更新时间">数据加载中…</span>
+      <button class="data-chip" id="dataChip" type="button" title="查看数据来源、更新状态与自动同步说明">数据加载中…</button>
       <label class="range-pick" title="所有统计（频率、遗漏、分布、预测等）都按此范围重新计算">
         <span>统计范围</span>
         <select id="globalRange">
@@ -29,15 +42,15 @@
           <option value="50">近 50 期</option>
         </select>
       </label>
-      <button class="btn btn-primary" id="btnUpdate" title="直连中国体育彩票官网增量拉取最新开奖并缓存到浏览器本地">🔄 在线更新</button>
-      <button class="btn btn-primary" id="btnSaveData" title="抓取最新数据并写回同目录 data.js（需通过本地服务器打开）">💾 写入数据文件</button>
-      <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 data.js 内置数据">恢复内置</button>
-      <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题">🌙</button>
+      <button class="btn btn-primary" id="btnUpdate" title="直连中国体育彩票官网（失败自动切换中彩网）增量拉取最新开奖并缓存到浏览器本地">在线更新</button>
+      <button class="btn btn-ghost" id="btnSaveData" title="抓取最新数据并写回同目录 data.js（需通过本地服务器打开）">写入数据</button>
+      <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 data.js 内置数据">内置数据</button>
+      <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题（快捷键 T）" aria-label="切换主题">◐</button>
     </div>
   </div>
   <div class="nav-wrap">
-    <nav class="nav" id="mainNav">
-      <a href="#overview" data-sec="overview">概览</a>
+    <nav class="nav" id="mainNav" aria-label="页面分区">
+      <a href="#overview" data-sec="overview" class="active">概览</a>
       <a href="#latest" data-sec="latest">最新</a>
       <a href="#check" data-sec="check">中奖查询</a>
       <a href="#rules" data-sec="rules">规则</a>
@@ -55,7 +68,7 @@
       <a href="#cooccur" data-sec="cooccur">共现</a>
       <a href="#combo" data-sec="combo">组合</a>
       <a href="#prize" data-sec="prize">奖金</a>
-      <a href="#pick" data-sec="pick">选号</a>
+      <a href="#pick" data-sec="pick">玩法实验室</a>
       <a href="#predict" data-sec="predict">预测</a>
       <a href="#records" data-sec="records">记录</a>
       <a href="#donate" data-sec="donate">支持</a>
@@ -69,12 +82,21 @@
 
 <a class="backtop" id="backtop" href="#top" title="回到顶部">↑</a>
 <a class="backbottom" id="backbottom" href="#donate" title="跳到底部">↓</a>
+<div class="scroll-progress" id="scrollProgress"></div>
 <div class="toast" id="toast"></div>
 
 <header class="hero" id="top">
-  <h1>🎱 大乐透历史开奖数据分析</h1>
-  <p id="heroSub">数据加载中…</p>
-  <p class="hero-note">顶部「统计范围」可一键切换全历史 / 近 N 期，所有图表与统计会即时重算；图表悬停查看数值，号码矩阵与走势图点击号码可查看详情；「🔄 在线更新」直连官网增量拉取最新开奖（仅拉缺失期次），「💾 写入数据文件」写回 data.js（需本地服务器）。</p>
+  <div class="hero-inner">
+    <h1 class="hero-title">大乐透历史开奖数据分析</h1>
+    <p class="hero-lead" id="heroSub">数据加载中…</p>
+    <div class="hero-actions">
+      <a class="btn btn-hero" href="#latest">查看最新一期</a>
+      <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
+    </div>
+    <!-- 保留旧版头图数据节点，兼容既有渲染与契约测试；当前视觉不展示 -->
+    <dl class="hero-stats" id="heroStats" hidden></dl>
+    <aside class="hero-latest" id="heroLatest" hidden></aside>
+  </div>
 </header>
 
 <main>
@@ -88,9 +110,9 @@
       <div class="latest" id="latestDraw"></div>
       <div class="latest-extra" id="latestExtra"></div>
       <div class="stale-note" id="staleNote" hidden></div>
-      <h3 style="margin-top:16px;">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
+      <h3 class="mt16">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
       <div id="latestAnnounce"></div>
-      <p class="rules-note">数据来源：中国体育彩票官网开奖公告；奖池为当期开奖后滚存金额，作为下一期奖池。开奖时间为每周一、三、六 21:25（当日 21:00 停售）。</p>
+      <p class="rules-note">数据来源：中国体育彩票官网开奖公告（日常同步：新浪彩票公开数据）；奖池为当期开奖后滚存金额，也是下一期开奖前奖池。开奖时间为每周一、三、六 21:25（当日 21:00 停售）。</p>
     </div>
   </section>
 
@@ -98,7 +120,7 @@
   <section class="panel" id="check" data-sec="check">
     <div class="panel-head"><h2>🎯 中奖查询（2026 新规）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <p class="rules-note">输入你购买的号码（支持复式多选），对照最新一期或指定期号开奖，按 2026 新规 7 奖级自动判定中奖注数与奖金；固定奖按当期开奖前奖池是否 ≥8 亿自动选择升级档。输入会自动保存，下次打开直接可用。</p>
+      <p class="rules-note">输入你购买的号码（支持复式多选），对照最新一期或指定期号开奖，按 2026 新规 7 奖级自动判定中奖注数与奖金；固定奖按当期开奖前奖池（上期开奖后滚存）是否 ≥8 亿自动选择升级档。输入会自动保存，下次打开直接可用。</p>
       <div class="check-form">
         <label>前区号码（1–35，空格/逗号分隔，5~12 个）
           <input type="text" id="ckFront" placeholder="例如：01 05 06 22 29 30 33" autocomplete="off"></label>
@@ -114,7 +136,7 @@
         </div>
       </div>
       <div id="ckResult"></div>
-      <h3 style="margin-top:16px;">🕘 最近查询</h3>
+      <h3 class="mt16">🕘 最近查询</h3>
       <div id="ckHistory"></div>
     </div>
   </section>
@@ -147,12 +169,12 @@
     <div class="panel-head"><h2>💰 奖池与销量走势</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
       <div class="cards" id="poolCards"></div>
-      <div class="chart-box" style="margin-top:14px;"><canvas id="chartPool" height="280"></canvas><div class="chart-tip"></div></div>
+      <div class="chart-box mt14"><canvas id="chartPool" height="280"></canvas><div class="chart-tip"></div></div>
       <div class="chart-grid">
         <div class="chart-box"><h3>奖池档位分布（每 1 亿一档）</h3><canvas id="chartPoolHist" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="chart-box"><h3>销量走势（亿元）</h3><canvas id="chartSales" height="230"></canvas><div class="chart-tip"></div></div>
       </div>
-      <p class="rules-note">红色虚线为 8 亿元升级线：奖池达到或超过 8 亿元时，三至七等奖固定奖金按升级档兑付（如七等奖 7 元）。早期部分期次官网未公布奖池与销量数据，图中按 0 显示，统计时已剔除。</p>
+      <p class="rules-note">红色虚线为 8 亿元升级线：当期开奖后奖池达到或超过 8 亿元时，下一期三至七等奖固定奖金按升级档兑付（如七等奖 7 元）。早期部分期次官网未公布奖池与销量数据，图中按 0 显示，统计时已剔除。</p>
     </div>
   </section>
 
@@ -324,9 +346,9 @@
       <div class="heat-box"><canvas id="heatCooccur"></canvas><div class="chart-tip"></div></div>
       <div class="heat-legend">
         <span>低于期望</span>
-        <i style="background:#2f6fd6"></i><i style="background:#7fa4e0"></i><i style="background:#c9dbf5"></i>
-        <i style="background:#f2f4f8"></i>
-        <i style="background:#f4b1b1"></i><i style="background:#e55d5d"></i><i style="background:#c22a2a"></i>
+        <i class="sw1"></i><i class="sw2"></i><i class="sw3"></i>
+        <i class="sw4"></i>
+        <i class="sw5"></i><i class="sw6"></i><i class="sw7"></i>
         <span>高于期望</span>
         <span class="heat-note">（格内数字只标注显著偏离期望的号码对）</span>
       </div>
@@ -365,20 +387,28 @@
     </div>
   </section>
 
-  <!-- ============ 模拟选号 ============ -->
+  <!-- ============ 选号玩法实验室 ============ -->
   <section class="panel" id="pick" data-sec="pick">
-    <div class="panel-head"><h2>🎲 模拟选号（仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-head"><h2>🎛️ 选号玩法实验室（仅供娱乐）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <div class="toolbar">
-        <button class="btn btn-primary" id="btnRandom">随机一注</button>
-        <button class="btn btn-ghost" id="btnHot">热号策略</button>
-        <button class="btn btn-ghost" id="btnOmit">遗漏策略</button>
-        <button class="btn btn-ghost" id="btnBalance">均衡策略</button>
+      <div class="toolbar lab-actions">
+        <span class="lab-actions-label">当前结果</span>
         <button class="btn btn-ghost" id="btnCopy">📋 复制结果</button>
-        <button class="btn btn-ghost" id="btnPickCheck" title="把当前生成的 5 注逐一对照最新一期开奖判定中奖">🎯 对照最新一期判定</button>
+        <button class="btn btn-ghost" id="btnPickCheck" title="把当前生成的所有注逐一对照最新一期开奖判定中奖">🎯 对照最新一期判定</button>
       </div>
-      <div id="pickResult"></div>
-      <div class="hint">每次生成 5 注。热号策略按历史出现频次加权抽取；遗漏策略优先抽取长期未出的号码；均衡策略兼顾奇偶、大小与和值区间。统计范围切换后，策略所用的频次 / 遗漏也随之变化。</div>
+      <div id="pickLab"></div>
+      <div class="lab-quick">
+        <div class="lab-quick-head"><h3>经典快捷玩法</h3><span>每次生成 5 注，适合快速试玩</span></div>
+        <div class="toolbar">
+          <button class="btn btn-primary" id="btnRandom">随机 5 注</button>
+          <button class="btn btn-ghost" id="btnHot">热号策略</button>
+          <button class="btn btn-ghost" id="btnOmit">遗漏策略</button>
+          <button class="btn btn-ghost" id="btnBalance">均衡策略</button>
+        </div>
+        <div id="pickResult"></div>
+      </div>
+      <div id="pickCheckResult"></div>
+      <div class="hint">先选固定号，再填随机补几个；6+3、6+4 等几加几都能在“生成规格”里直接设置。生成一张复式号码并显示注数、金额；胆拖和预算同理。所有玩法仅为模拟娱乐，不提高单注中奖概率。</div>
     </div>
   </section>
 
@@ -396,6 +426,7 @@
         <button class="btn btn-ghost" data-m="sumrange">和值区间</button>
         <span class="sep"></span>
         <button class="btn btn-ghost" id="btnBacktest" title="用每期之前的历史数据逐期回测各方法命中率与中奖率，对照纯随机基准">📈 历史回测</button>
+        <button class="btn btn-ghost" id="btnShare" title="把当前方法的推荐号码与回测表现生成一张可保存的分享图">分享图</button>
       </div>
       <div class="pred-desc" id="predDesc"></div>
       <div class="chart-grid">
@@ -429,7 +460,7 @@
             </select>
           </label>
           <button class="btn btn-ghost" id="btnBtSeed" title="换一组固定种子重新回测，检验结果稳健性（换种子后结果仍可复现）">🔁 换一组种子</button>
-          <span id="btSeedLabel" style="color:var(--muted);"></span>
+          <span id="btSeedLabel" class="dim-color"></span>
         </div>
         <div class="chart-box"><h3>各方法中奖率（≥七等奖）对比 · 灰色柱为纯随机基准</h3><canvas id="btChart" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="table-wrap"><table id="btTable"></table></div>
@@ -450,7 +481,7 @@
           <option value="0">全部显示</option>
         </select>
         <button class="btn btn-ghost" id="btnPrev">◀ 上一页</button>
-        <span id="pageInfo" style="color:var(--muted);"></span>
+        <span id="pageInfo" class="dim-color"></span>
         <button class="btn btn-ghost" id="btnNext">下一页 ▶</button>
         <button class="btn btn-ghost" id="btnExportCSV" title="导出当前全部开奖记录为 CSV 文件">⬇ 导出CSV</button>
       </div>
@@ -462,22 +493,78 @@
   <section class="panel" id="donate" data-sec="donate">
     <div class="panel-head"><h2>☕ 赞赏支持</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <p style="margin:0 0 10px; font-size:13.5px; color:var(--muted); line-height:1.8;">如果这个工具对你有帮助，欢迎扫码赞赏支持一下作者。完全自愿，不赞赏也不影响任何功能使用 😊</p>
-      <img src="赞赏码.jpg" alt="赞赏码" loading="lazy" style="width:220px; max-width:100%; display:block; border-radius:10px; border:1px solid var(--line);">
+      <p class="modal-note">如果这个工具对你有帮助，欢迎扫码赞赏支持一下作者。完全自愿，不赞赏也不影响任何功能使用 😊</p>
+      <img src="赞赏码.jpg" alt="赞赏码" loading="lazy" class="share-preview">
     </div>
   </section>
 </main>
 
+
+<!-- ============ 数据诊所 ============ -->
+<div class="modal" id="dataModal" hidden>
+  <div class="modal-backdrop" data-close="dataModal"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">DATA HEALTH</p>
+        <h2 id="dmTitle">数据诊所</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="dataModal" aria-label="关闭">×</button>
+    </div>
+    <div class="dm-body">
+      <div class="dm-summary" id="dmSummary"></div>
+      <div class="dm-quality" id="dmQuality"></div>
+      <div class="dm-sources" id="dmSources"></div>
+      <div class="dm-actions">
+        <button class="btn btn-primary" id="dmUpdate" type="button">检测并更新数据</button>
+        <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
+        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
+      </div>
+      <p class="dm-note">自动更新：每周一 / 三 / 六 21:45 与 23:00（北京时间）由 GitHub Actions 拉取。体彩官网会拦截机房 / 海外 IP（HTTP 567），工作流会自动改用中彩网，并在必要时通过无头 Chromium 在页面上下文请求公开接口。页面数据优先读取浏览器缓存，其次读取仓库内置 <code>data.js</code>。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 分享图 ============ -->
+<div class="modal" id="shareModal" hidden>
+  <div class="modal-backdrop" data-close="shareModal"></div>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+    <div class="modal-head">
+      <div>
+        <p class="panel-kicker">SHARE CARD</p>
+        <h2 id="shareTitle">本期研究分享图</h2>
+      </div>
+      <button class="modal-close" type="button" data-close="shareModal" aria-label="关闭">×</button>
+    </div>
+    <div class="share-stage"><canvas id="shareCanvas" width="1080" height="1350"></canvas></div>
+    <div class="share-actions">
+      <button class="btn btn-ghost" type="button" data-close="shareModal">关闭</button>
+      <a class="btn btn-primary" id="btnDownloadShare" download="大乐透·本期研究.png">保存图片</a>
+    </div>
+  </div>
+</div>
+
 <footer>
   <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
-  <p style="margin-top:8px;">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）；「🔄 在线更新」<b>直连体彩官网</b>增量拉取最新开奖并缓存到浏览器本地（官网不可用时自动改用仓库已同步的数据），「💾 写入数据文件」写回 data.js（仅本地服务器模式），「恢复内置」清除缓存。统计引擎、图表、中奖查询分模块位于 <b>js/</b> 目录。</p>
+  <p class="mt10">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
+  <p class="mt8">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
-<script defer src="data.js"></script>
-<script defer src="js/dlt-shared.js"></script>
-<script defer src="js/dlt-core.js"></script>
-<script defer src="js/dlt-charts.js"></script>
-<script defer src="js/dlt-check.js"></script>
-<script defer src="js/dlt-app.js"></script>
+<script defer src="data.js?v=2.2.0"></script>
+<script defer src="js/game-rules.js?v=2.2.0"></script>
+<script defer src="js/game-shared.js?v=2.2.0"></script>
+<script defer src="js/dlt-shared.js?v=2.2.0"></script>
+<script defer src="js/dlt-sources.js?v=2.2.0"></script>
+<script defer src="js/game-core.js?v=2.2.0"></script>
+<script defer src="js/dlt-core.js?v=2.2.0"></script>
+<script defer src="js/dlt-charts.js?v=2.2.0"></script>
+<script defer src="js/pick-lab-core.js?v=2.2.0"></script>
+<script defer src="js/pick-lab.js?v=2.2.0"></script>
+<script defer src="js/game-check.js?v=2.2.0"></script>
+<script defer src="js/dlt-check.js?v=2.2.0"></script>
+<script defer src="js/game-share.js?v=2.2.0"></script>
+<script defer src="js/dlt-share.js?v=2.2.0"></script>
+<script defer src="js/game-app.js?v=2.2.0"></script>
+<script defer src="js/dlt-app.js?v=2.2.0"></script>
 </body>
 </html>

@@ -5,10 +5,11 @@
  *   node update.js                 自动选源增量更新（仅拉取缺失的新期次）
  *   node update.js --full          强制全量重建（从官网抓取全部历史）
  *   node update.js --check         只检查是否有新数据，不写入
- *   node update.js --source=zhcw   指定数据源（sporttery / zhcw）
+ *   node update.js --source=zhcw   指定数据源（sina / sporttery / zhcw）
  *   node update.js --browser       直连失败时启用无头浏览器兜底（CI 用）
  *
  * 数据源：
+ *   sina       新浪彩票公开接口（字段完整，GitHub Actions 可直连；仅增量）
  *   sporttery  中国体育彩票官网（官方接口，国内网络优先）
  *   zhcw       中彩网公开接口（字段完整，可绕开机房 IP 对官网的拦截）
  *   browser    无头 Chromium 打开中彩网后在其页面上下文请求接口（需 playwright）
@@ -114,7 +115,10 @@ async function main() {
 
   if (result.mode === 'none') {
     if (asJson) {
-      console.log(JSON.stringify({ ok: true, updated: false, rows: result.rows.length, latest: result.rows[0][0], source: result.source }));
+      console.log(JSON.stringify({
+        ok: true, updated: false, mode: 'none', source: result.source, sourceName: result.sourceName,
+        added: 0, rows: result.rows.length, latest: result.rows[0][0], latestDate: result.rows[0][1]
+      }));
     } else {
       console.log('已是最新（最新 ' + result.rows[0][0] + ' 期，' + result.rows[0][1] + '），无需更新。');
     }

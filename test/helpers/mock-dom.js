@@ -1,5 +1,5 @@
 /*
- * 最小 DOM 桩 —— 让 dlt-app.js 能在 Node 里跑起来
+ * 最小 DOM 桩 —— 让 game-app.js（大乐透 / 双色球页面）能在 Node 里跑起来
  *
  * 目的：不引入任何依赖（jsdom 等）的前提下，真实执行页面脚本的初始化与渲染路径，
  * 捕获「引用了不存在的函数 / 读未定义属性 / 拼错字段名」这类只有运行时才暴露的错误。
@@ -138,8 +138,14 @@ function createSandbox(opts) {
       const key = String(el.src || '').split('?')[0].split('/').pop();
       const payload = Object.prototype.hasOwnProperty.call(rawDataMap, key) ? rawDataMap[key] : undefined;
       Promise.resolve().then(() => {
-        if (payload !== undefined) sandbox.RAW_DATA = payload;
-        if (typeof el.onload === 'function') el.onload();
+        if (payload !== undefined) {
+          // data.js → RAW_DATA；ssq-data.js → SSQ_RAW_DATA
+          sandbox[key === 'ssq-data.js' ? 'SSQ_RAW_DATA' : 'RAW_DATA'] = payload;
+          if (typeof el.onload === 'function') el.onload();
+        } else if (typeof el.onerror === 'function') {
+          // 无对应数据的动态脚本（如跨域 JSONP）模拟网络失败，避免异步用例悬挂
+          el.onerror(new Error('script load failed'));
+        }
       });
     }
     return el;
@@ -213,6 +219,7 @@ function createSandbox(opts) {
   sandbox.window = sandbox;          // 浏览器语义：window === globalThis
   sandbox.globalThis = sandbox;
   sandbox.RAW_DATA = opts.rawData;
+  if (opts.ssqRawData) sandbox.SSQ_RAW_DATA = opts.ssqRawData;
   sandbox.addEventListener = () => {};
 
   return { sandbox, elements, getEl, document, runTimers: () => { const t = sandbox.__pendingTimers.splice(0); t.forEach((fn) => fn()); } };

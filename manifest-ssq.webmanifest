@@ -1,0 +1,19 @@
+{
+  "name": "双色球历史开奖数据分析",
+  "short_name": "双色球分析",
+  "description": "双色球全量历史开奖数据分析：红球走势、遗漏、和值、跨度、重号、共现、奖池与返奖率、中奖查询与历史回测；新浪彩票数据自动更新。",
+  "lang": "zh-CN",
+  "start_url": "./双色球历史数据分析.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#9d0a22",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23c8102e'/%3E%3Ctext x='96' y='130' font-size='104' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E6%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

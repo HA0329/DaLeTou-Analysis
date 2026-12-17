@@ -61,7 +61,15 @@
   function setupCanvas(canvas, heightOverride) {
     var dpr = root.devicePixelRatio || 1;
     var w = canvas.clientWidth || (canvas.parentNode && canvas.parentNode.clientWidth) || 600;
-    var h = heightOverride || parseInt(canvas.getAttribute('height'), 10) || 220;
+    // 首次绘制前记住基础高度：canvas.height 会被 DPR 放大，重复读取 height 属性会让高度成倍膨胀
+    if (!canvas._baseHeight) {
+      canvas._baseHeight = parseInt(canvas.getAttribute('height'), 10) || 220;
+    }
+    var h = heightOverride || canvas._baseHeight;
+    // 手机端图表适当降低高度，避免一屏只装得下半张图
+    if (!heightOverride && (root.innerWidth || 1200) <= 640) {
+      h = Math.max(140, Math.round(h * 0.72));
+    }
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
     canvas.style.height = h + 'px';
@@ -87,15 +95,24 @@
     }
   }
 
-  // X 轴标签：按可用宽度自动跳格，避免 35 个柱的标签挤成一团
+  // X 轴标签：按真实文字宽度自动跳格，避免在窄屏挤成一团或互相重叠
   function drawXLabels(ctx, labels, X, y, slot) {
-    var step = Math.max(1, Math.ceil(22 / Math.max(slot, 1)));
     ctx.fillStyle = THEME.label;
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    var maxW = 0, j;
+    for (j = 0; j < labels.length; j++) {
+      var txt = String(labels[j]);
+      var tw = ctx.measureText ? ctx.measureText(txt).width : txt.length * 6;
+      if (tw > maxW) maxW = tw;
+    }
+    var minGap = Math.max(22, maxW + 8);
+    var lastX = null;
     for (var i = 0; i < labels.length; i++) {
-      if (i % step !== 0 && i !== labels.length - 1) continue;
-      ctx.fillText(String(labels[i]), X(i), y);
+      var x = X(i);
+      if (lastX !== null && x - lastX < minGap) continue;
+      ctx.fillText(String(labels[i]), x, y);
+      lastX = x;
     }
   }
 

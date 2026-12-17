@@ -8,11 +8,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const Shared = require('../js/dlt-shared.js');
+const GameCheck = require('../js/game-check.js');
 
 // 在隔离沙箱里加载浏览器模块（它只在函数内部访问 document，加载阶段是安全的）
 function loadCheckModule() {
   const code = fs.readFileSync(path.join(__dirname, '..', 'js', 'dlt-check.js'), 'utf8');
-  const sandbox = { window: { DltShared: Shared }, document: { getElementById: () => null }, console };
+  const sandbox = { window: { DltShared: Shared, GameCheck }, document: { getElementById: () => null }, console };
   sandbox.window.window = sandbox.window;
   sandbox.window.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   vm.createContext(sandbox);

@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const HTML_FILE = '大乐透历史数据分析.html';
 const html = fs.readFileSync(path.join(ROOT, HTML_FILE), 'utf8');
 
-const JS_FILES = ['js/dlt-app.js', 'js/dlt-check.js', 'js/dlt-charts.js', 'js/dlt-core.js', 'js/dlt-shared.js'];
+const JS_FILES = ['js/game-app.js', 'js/dlt-app.js', 'js/game-check.js', 'js/dlt-check.js', 'js/dlt-charts.js', 'js/game-core.js', 'js/dlt-core.js', 'js/game-shared.js', 'js/game-rules.js', 'js/dlt-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js'];
 const jsSources = JS_FILES.map((f) => ({ file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 
 function matchAll(code, re) {
@@ -65,16 +65,17 @@ test('HTML 引用的本地资源都存在', () => {
     .concat(matchAll(html, /<link[^>]+href="([^"]+)"/g))
     .concat(matchAll(html, /<img[^>]+src="([^"]+)"/g));
   refs.filter((r) => !/^(https?:|data:)/.test(r)).forEach((r) => {
-    assert.ok(fs.existsSync(path.join(ROOT, r)), '缺少资源文件：' + r);
+    const clean = r.split('?')[0].split('#')[0];
+    assert.ok(fs.existsSync(path.join(ROOT, clean)), '缺少资源文件：' + r);
   });
 });
 
 test('脚本加载顺序满足依赖（data.js → shared → core → charts → check → app）', () => {
-  const order = matchAll(html, /<script defer src="([^"]+)"/g);
-  assert.deepEqual(order, ['data.js', 'js/dlt-shared.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-app.js']);
-  const dataIdx = html.indexOf('src="data.js"');
-  const appIdx = html.indexOf('src="js/dlt-app.js"');
-  assert.ok(dataIdx > 0 && appIdx > dataIdx);
+  const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
+  assert.deepEqual(order, ['data.js', 'js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js']);
+  const dataIdx = order.indexOf('data.js');
+  const appIdx = order.indexOf('js/dlt-app.js');
+  assert.ok(dataIdx >= 0 && appIdx > dataIdx);
 });
 
 test('所有 canvas 都带 chart-tip 提示容器', () => {
@@ -83,6 +84,7 @@ test('所有 canvas 都带 chart-tip 提示容器', () => {
   assert.ok(canvases.length >= 20, '应至少注册 20 个图表画布（实际 ' + canvases.length + '）');
   const blocks = html.split(/<canvas/).slice(1);
   blocks.forEach((b, i) => {
+    if (/^\s*id="shareCanvas"/.test(b)) return; // 分享图画布不参与图表悬浮提示
     const head = b.slice(0, b.indexOf('</div>') + 6);
     assert.ok(head.includes('chart-tip'), '第 ' + (i + 1) + ' 个 canvas 缺少 .chart-tip 容器');
   });
