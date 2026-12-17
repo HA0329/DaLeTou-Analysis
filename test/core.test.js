@@ -145,6 +145,31 @@ test('rollingOccurrence：滑动窗口计数', () => {
   assert.deepEqual(r2.series, [null, null, 2]);
 });
 
+test('统计检验：Wilson 区间、卡方检验与 Bonferroni 校正', () => {
+  const ci = Core.wilsonInterval(20, 100);
+  assert.ok(ci.lo <= 0.2 && 0.2 <= ci.hi, '中心比例应落在 Wilson 区间内');
+  assert.ok(ci.lo >= 0 && ci.hi <= 1);
+
+  assert.equal(Core.bonferroniP(0.001, 35), 0.035);
+  assert.equal(Core.bonferroniP(0.9, 35), 1);
+  assert.equal(Core.chiSquareP(0, 34), 1);
+  assert.ok(Core.chiSquareP(100, 34) < 0.05);
+
+  const st = Core.frequencyStat(50, 350, 5, 35, 35);
+  assert.equal(st.expected, 50);
+  assert.equal(st.z, 0);
+  assert.equal(st.adjustedP, 1);
+  assert.ok(st.ciLow <= st.expectedRate && st.expectedRate <= st.ciHigh);
+
+  const S = Core.computeAll(SYNTH);
+  assert.ok(S.freqTest.front.pValue >= 0 && S.freqTest.front.pValue <= 1);
+  assert.ok(S.freqTest.back.pValue >= 0 && S.freqTest.back.pValue <= 1);
+  S.frontFreqList.forEach((x) => {
+    assert.ok(x.adjustedP >= x.p - 1e-4, '校正后 p 不应低于原始 p 过多');
+    assert.ok(x.ciLow >= 0 && x.ciHigh <= 1);
+  });
+});
+
 test('backtest：同种子结果可复现且结构完整', () => {
   const rows = buildLongRows(260);
   const a = Core.backtest(rows, { periods: 30, trials: 2, minHistory: 200, seed: 12345 });
@@ -297,6 +322,16 @@ test('真实数据：频次 / 分布 / 矩阵等守恒关系', { skip: !REAL && 
   for (let a = 1; a <= 35; a++) for (let b = a + 1; b <= 35; b++) co += S.coMatrix[a][b];
   assert.equal(co, 10 * n);
   assert.ok(Math.abs(S.pairExpected - n * 20 / 1190) < 0.01);
+
+  ['front', 'back'].forEach((zone) => {
+    const t = S.freqTest[zone];
+    assert.ok(t.df > 0 && Number.isFinite(t.statistic));
+    assert.ok(t.pValue >= 0 && t.pValue <= 1);
+  });
+  S.coTop.forEach((x) => {
+    assert.ok(x.adjustedP >= x.p - 1e-4);
+    assert.ok(x.ciLow >= 0 && x.ciHigh <= 1);
+  });
 
   assert.ok(S.frontOmit.every((o) => o.curOmit >= 0 && o.curOmit <= n));
   assert.ok(S.backOmit.every((o) => o.curOmit >= 0 && o.curOmit <= n));

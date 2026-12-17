@@ -394,6 +394,17 @@ tbody tr:last-child td{border-bottom:none;}
 .badge.cold{background:var(--blue-soft); color:var(--blue);}
 .badge.norm{background:var(--chip); color:var(--chip-ink);}
 .badge.good{background:var(--green-soft); color:var(--green);}
+.badge.warn{background:var(--gold-soft); color:var(--gold-d);}
+
+.stat-test{margin:14px 0;}
+.stat-test-box{border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--surface-2);}
+.stat-test-box h3{font-size:13px; margin:0 0 10px;}
+.stat-test-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px;}
+.stat-test-item{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:11px 12px;}
+.stat-test-item .k{font-size:11px; color:var(--muted);}
+.stat-test-item .v{font-size:13.5px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums;}
+.stat-test-item .s{font-size:11.5px; color:var(--muted); margin-top:3px; line-height:1.5;}
+.stat-test-box .rules-note{margin-top:10px; margin-bottom:0;}
 
 .rank-list{list-style:none; font-size:13.5px;}
 .rank-list li{display:flex; align-items:center; gap:9px; padding:7px 2px; border-bottom:1px dashed var(--line);}
@@ -998,6 +1009,8 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
   .wb-groups{margin-top:10px; gap:10px;}
   .wb-group{padding:12px;}
   .wb-links a{min-height:34px; padding:6px 9px; font-size:12px;}
+  .stat-test-grid{grid-template-columns:1fr;}
+  .stat-test-box{padding:12px;}
 }
 @media (max-width:360px){
   .cards{grid-template-columns:1fr;}

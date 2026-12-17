@@ -48,6 +48,9 @@ test('双色球页面初始化：不抛异常且各面板都有内容', () => {
   assert.doesNotMatch(text(g('poolCards')), /8亿/);
   assert.match(text(g('trendFront')), /期号/);
   assert.match(text(g('trendBack')), /期号/);
+  assert.match(text(g('freqTest')), /χ²=/, '均匀性检验未渲染');
+  assert.match(text(g('freqTest')), /Bonferroni/, '多重检验校正说明未渲染');
+  assert.match(text(g('frontHotList')), /95% CI/, '红球热号榜未渲染置信区间');
   assert.match(text(g('omitFrontTable')), /当前遗漏/);
   assert.match(text(g('frontPairs')), /期出现/);
   assert.match(text(g('spanStats')), /平均跨度/);

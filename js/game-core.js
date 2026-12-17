@@ -45,6 +45,102 @@
       for (var i = 0; i < arr.length; i++) s += (arr[i] - m) * (arr[i] - m);
       return Math.sqrt(s / (arr.length - 1));
     }
+
+    // ---------- 严谨统计检验（纯函数、固定算法，不解释为中奖预测） ----------
+    function erf(x) {
+      var sign = x < 0 ? -1 : 1, ax = Math.abs(x), t = 1 / (1 + 0.3275911 * ax);
+      var y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+      return sign * y;
+    }
+    function normalCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
+    function twoSidedP(z) {
+      if (!Number.isFinite(z)) return 1;
+      return Math.min(1, Math.max(0, 2 * (1 - normalCdf(Math.abs(z)))));
+    }
+    function wilsonInterval(k, n, z) {
+      if (n <= 0) return { lo: 0, hi: 0, center: 0 };
+      z = z == null ? 1.96 : z;
+      var p = k / n, zz = z * z, denom = 1 + zz / n;
+      var center = (p + zz / (2 * n)) / denom;
+      var half = z * Math.sqrt(Math.max(0, p * (1 - p) / n + zz / (4 * n * n))) / denom;
+      return { lo: Math.min(1, Math.max(0, center - half)), hi: Math.min(1, Math.max(0, center + half)), center: center };
+    }
+    function gammln(x) {
+      var cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+      var y = x, ser = 1;
+      for (var j = 1; j <= cof.length; j++) ser *= y + j;
+      var tmp = x + 5.5;
+      tmp -= (x + 0.5) * Math.log(tmp);
+      return -tmp + Math.log(ser);
+    }
+    function gammaincc(a, x) {
+      if (x <= 0) return 1;
+      var gln = gammln(a);
+      if (x < a + 1) {
+        var ap = a, sum = 1 / a, del = sum;
+        for (var n = 1; n <= 100; n++) {
+          ap++; del *= x / ap; sum += del;
+          if (Math.abs(del) < Math.abs(sum) * 1e-12) break;
+        }
+        var gser = sum * Math.exp(-x + a * Math.log(x) - gln);
+        return Math.max(0, Math.min(1, 1 - gser));
+      }
+      var b = x + 1 - a, c = 1 / 1e-30, d = 1 / b, h = d;
+      for (var i = 1; i <= 100; i++) {
+        var an = -i * (i - a);
+        b += 2;
+        d = an * d + b; if (Math.abs(d) < 1e-30) d = 1e-30;
+        c = b + an / c; if (Math.abs(c) < 1e-30) c = 1e-30;
+        d = 1 / d; var del = d * c; h *= del;
+        if (Math.abs(del - 1) < 3e-7) break;
+      }
+      return Math.max(0, Math.min(1, Math.exp(-x + a * Math.log(x) - gln) * h));
+    }
+    function chiSquareP(stat, df) {
+      if (!(df > 0) || !Number.isFinite(stat) || stat <= 0) return 1;
+      return gammaincc(df / 2, stat / 2);
+    }
+    function bonferroniP(rawP, tests) {
+      var raw = Number.isFinite(rawP) ? Math.min(1, Math.max(0, rawP)) : 1;
+      var count = Math.max(1, Number(tests) || 1);
+      return Math.min(1, raw * count);
+    }
+    function round2(x) { return Math.round(x * 100) / 100; }
+    function round4(x) { return Math.round(x * 10000) / 10000; }
+
+    function frequencyStat(count, n, pick, maxNum, tests) {
+      var p = pick / maxNum, expected = n * p, ci = wilsonInterval(count, n);
+      var sd = Math.sqrt(p * (1 - p) / n);
+      var z = sd > 0 ? ((count / n) - p) / sd : 0;
+      var rawP = twoSidedP(z), adjustedP = bonferroniP(rawP, tests);
+      return {
+        observed: count, expected: +expected.toFixed(2),
+        rate: count / n, expectedRate: p,
+        ciLow: ci.lo, ciHigh: ci.hi,
+        z: round2(z), p: round4(rawP), adjustedP: round4(adjustedP),
+        significant: adjustedP < 0.05
+      };
+    }
+    function uniformityTest(freq, n, pick, maxNum) {
+      var expected = n * pick / maxNum, stat = 0;
+      for (var i = 1; i <= maxNum; i++) stat += Math.pow(freq[i] - expected, 2) / expected;
+      var df = maxNum - 1, p = chiSquareP(stat, df);
+      return { expected: +expected.toFixed(2), statistic: +stat.toFixed(2), df: df, pValue: round4(p), tests: maxNum };
+    }
+    function pairStat(count, n, maxNum, pick, tests) {
+      var p = pick * (pick - 1) / (maxNum * (maxNum - 1)), expected = n * p;
+      var ci = wilsonInterval(count, n), sd = Math.sqrt(p * (1 - p) / n);
+      var z = sd > 0 ? ((count / n) - p) / sd : 0;
+      var rawP = twoSidedP(z), adjustedP = bonferroniP(rawP, tests);
+      return {
+        observed: count, expected: +expected.toFixed(2),
+        rate: count / n, expectedRate: p,
+        ciLow: ci.lo, ciHigh: ci.hi,
+        z: round2(z), p: round4(rawP), adjustedP: round4(adjustedP),
+        significant: adjustedP < 0.05
+      };
+    }
+
     // 滑动平均：前 w-1 项为 null（窗口未满，避免用不足窗口的数据误导趋势）
     function movingAvg(arr, w) {
       var out = new Array(arr.length).fill(null);
@@ -346,6 +442,13 @@
       }
       var frontFreqList = freqList(FRONT_MAX, freqFront).sort(function (a, b) { return b.count - a.count || a.num - b.num; });
       var backFreqList = freqList(BACK_MAX, freqBack).sort(function (a, b) { return b.count - a.count || a.num - b.num; });
+      frontFreqList.forEach(function (x) { Object.assign(x, frequencyStat(x.count, n, FRONT_PICK, FRONT_MAX, FRONT_MAX)); });
+      backFreqList.forEach(function (x) { Object.assign(x, frequencyStat(x.count, n, BACK_PICK, BACK_MAX, BACK_MAX)); });
+
+      var frontUniformity = uniformityTest(freqFront, n, FRONT_PICK, FRONT_MAX);
+      var backUniformity = uniformityTest(freqBack, n, BACK_PICK, BACK_MAX);
+      var pairTests = Shared.comb(FRONT_MAX, 2);
+      coTop.forEach(function (x) { Object.assign(x, pairStat(x.count, n, FRONT_MAX, FRONT_PICK, pairTests)); });
 
       return {
         n: n,
@@ -372,6 +475,7 @@
         tailOccFront: tailOccFront, tailOccBack: tailOccBack,
         acStats: acStats, mod3Top: mod3Top, mod3Freq: mod3Freq,
         coMatrix: coMatrix, coTop: coTop.slice(0, 15), coMax: coMax, pairExpected: +pairExpected.toFixed(2),
+        freqTest: { front: frontUniformity, back: backUniformity },
         prizeStats: prizeStats,
         frontPairTop: topFromMap(frontPairFreq, 20),
         frontTripleTop: topFromMap(frontTripleFreq, 20),
@@ -812,7 +916,14 @@
       backtest: backtest,
       movingAvg: movingAvg,
       mean: mean,
-      median: median
+      median: median,
+      wilsonInterval: wilsonInterval,
+      twoSidedP: twoSidedP,
+      chiSquareP: chiSquareP,
+      bonferroniP: bonferroniP,
+      frequencyStat: frequencyStat,
+      uniformityTest: uniformityTest,
+      pairStat: pairStat
     };
   }
 

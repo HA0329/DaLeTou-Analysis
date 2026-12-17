@@ -78,6 +78,7 @@
   function fmtNum(n) { return Shared.fmtNum(n); }
   function fmtMoney(n) { return Shared.fmtMoney(n); }
   function pct(x, d) { return (x * 100).toFixed(d == null ? 2 : d) + '%'; }
+  function pValueText(p) { return p < 0.0001 ? '<0.0001' : Number(p).toFixed(4); }
 
   function toast(msg, ok, action) {
     var t = $('toast');
@@ -928,10 +929,22 @@
       });
     });
 
+    function testLine(label, t) {
+      var verdict = t.pValue < 0.05 ? '与均匀随机模型存在统计偏离' : '未见明显偏离';
+      return '<div class="stat-test-item"><div class="k">' + esc(label) + '</div>' +
+        '<div class="v">χ²=' + esc(t.statistic) + '，df=' + esc(t.df) + '，p=' + esc(pValueText(t.pValue)) + '</div>' +
+        '<div class="s">' + esc(verdict) + '；仅描述历史样本，不代表下期更容易出现</div></div>';
+    }
+    $('freqTest').innerHTML =
+      '<div class="stat-test-box"><h3>均匀性检验（对照理论随机抽取）</h3>' +
+      '<div class="stat-test-grid">' + testLine(FL, S.freqTest.front) + testLine(BL, S.freqTest.back) + '</div>' +
+      '<p class="rules-note">号码级比较已使用 Bonferroni 多重检验校正；显著性只说明历史分布偏离，不能作为选号或中奖承诺。</p></div>';
+
     function rankList(arr, zone) {
       return '<ul class="rank-list">' + arr.map(function (x, i) {
+        var badge = x.significant ? '<span class="badge warn">校正偏离</span>' : '';
         return '<li><span class="rk">' + (i + 1) + '</span>' + ball(x.num, zone, true) +
-          '<span class="fw6">' + pad2(x.num) + '</span><span class="cnt">' + x.count + ' 次 / ' + (x.count / S.n * 100).toFixed(2) + '%</span></li>';
+          '<span class="fw6">' + pad2(x.num) + '</span><span class="cnt">' + x.count + ' 次 / ' + pct(x.rate) + '（95% CI ' + pct(x.ciLow) + '–' + pct(x.ciHigh) + '）</span>' + badge + '</li>';
       }).join('') + '</ul>';
     }
     $('frontHotList').innerHTML = rankList(S.frontFreqList.slice(0, 10), 'f');
@@ -1337,9 +1350,10 @@
     });
     $('coTopList').innerHTML = '<ul class="rank-list">' + S.coTop.slice(0, 10).map(function (x, idx) {
       var ratio = S.pairExpected ? (x.count / S.pairExpected) : 0;
+      var badge = x.significant ? '<span class="badge warn">校正后显著偏离</span>' : '';
       return '<li><span class="rk">' + (idx + 1) + '</span>' + ball(x.a, 'f', true) + ball(x.b, 'f', true) +
         '<span class="fw6">' + pad2(x.a) + ' + ' + pad2(x.b) + '</span>' +
-        '<span class="cnt">' + x.count + ' 次 · 期望的 ' + ratio.toFixed(2) + ' 倍</span></li>';
+        '<span class="cnt">' + x.count + ' 次 · 期望 ' + x.expected + ' · 期望的 ' + ratio.toFixed(2) + ' 倍 · 校正 p=' + pValueText(x.adjustedP) + '</span>' + badge + '</li>';
     }).join('') + '</ul>';
   }
 

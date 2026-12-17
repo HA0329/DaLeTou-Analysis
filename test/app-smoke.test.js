@@ -42,6 +42,9 @@ test('页面初始化：不抛异常且各面板都有内容', () => {
   assert.match(text(g('trendFront')), /期号/, '前区走势图未渲染');
   assert.match(text(g('trendBack')), /期号/, '后区走势图未渲染');
   assert.match(text(g('frontHotList')), /次 \//, '热号榜未渲染');
+  assert.match(text(g('frontHotList')), /95% CI/, '热号榜未渲染置信区间');
+  assert.match(text(g('freqTest')), /χ²=/, '均匀性检验未渲染');
+  assert.match(text(g('freqTest')), /Bonferroni/, '多重检验校正说明未渲染');
   assert.match(text(g('omitFrontTable')), /当前遗漏/, '遗漏表未渲染');
   assert.match(text(g('omitRebound')), /回补/, '超均回补榜未渲染');
   assert.match(text(g('frontPairs')), /期出现/, '组合榜未渲染');
