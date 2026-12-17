@@ -517,6 +517,7 @@ html[data-theme="dark"] .lab-chip.lucky{background:#2d2618; color:#e8c98b; borde
 }
 @media (max-width:520px){
   .lab-card{padding:13px;}
+  .exp-summary{grid-template-columns:1fr;}
   .lab-grid{grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px;}
   .lab-num{height:31px; font-size:11.5px;}
   .lab-paint button{padding:4px 6px; font-size:10.5px;}
@@ -535,6 +536,14 @@ html[data-theme="dark"] .pred-reco{background:linear-gradient(135deg,rgba(43,36,
 .pred-meta{color:var(--muted); font-size:12px; margin-left:auto;}
 .bt-wrap{margin-top:18px;}
 .bt-wrap h3{font-size:12px; color:var(--muted); margin-bottom:8px; letter-spacing:1.4px;}
+.exp-wrap{margin-top:18px;}
+.exp-wrap h3{font-size:12px; color:var(--muted); margin-bottom:8px; letter-spacing:1.4px;}
+.exp-summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:10px 0;}
+.exp-card{padding:12px 13px; border:1px solid var(--line); border-radius:12px; background:var(--card); display:flex; flex-direction:column; gap:4px; min-width:0;}
+.exp-card b{font-size:11px; color:var(--muted); letter-spacing:.4px;}
+.exp-card span{font-size:14px; color:var(--ink); font-weight:700;}
+.exp-wrap .table-wrap table{min-width:820px;}
+.exp-warning{margin-top:10px;}
 
 /* 回到顶部 / Toast */
 .backtop,.backbottom{
@@ -1225,6 +1234,8 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
 
   /* 玩法实验室：号码按钮更大、控件两列排布 */
   .lab-actions .btn{flex:0 1 auto;}
+  .exp-summary{grid-template-columns:1fr 1fr; gap:8px;}
+  .exp-card{padding:10px; border-radius:10px;}
   .lab-card{padding:12px 10px;}
   .lab-head{gap:5px;}
   .lab-head h3{font-size:16.5px;}

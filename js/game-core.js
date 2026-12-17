@@ -784,6 +784,8 @@
       var minHistory = opts.minHistory == null ? 200 : opts.minHistory;
       var methods = opts.methods || ['ensemble', 'freq', 'recent', 'omit', 'follow', 'hotcold', 'sumrange'];
       var withSeg = !!opts.segments;
+      var targetStart = opts.targetStart || 0;
+      var targetEnd = opts.targetEnd == null ? rows.length : opts.targetEnd;
       var i, t, k;
 
       function newAgg() {
@@ -797,10 +799,10 @@
       var half = withSeg ? Math.floor(K / 2) : 0;
 
       var done = 0;
-      for (t = 0; t < K && rows.length - t - 1 >= minHistory; t++) {
+      for (t = targetStart; t < targetStart + K && t < targetEnd && rows.length - t - 1 >= minHistory; t++) {
         var target = rows[t];
         var st = buildPredStats(rows.slice(t + 1));
-        var segKey = withSeg ? (t < half ? 'recent' : 'early') : null;
+        var segKey = withSeg ? (done < half ? 'recent' : 'early') : null;
         for (i = 0; i < methods.length; i++) {
           var mm = methods[i];
           var rng = Shared.mulberry32(seed + i * 7919);   // 每种方法用同一条随机流，横向可比
@@ -896,6 +898,213 @@
       return out;
     }
 
+    // ---------- 阶段 4：可复现策略实验（训练 / 保留段、多种子、随机对照） ----------
+    function clampExperimentInt(v, min, max, dflt) {
+      var n = Number(v);
+      if (!isFinite(n)) return dflt;
+      return Math.max(min, Math.min(max, Math.floor(n)));
+    }
+
+    function strategyRole(method) {
+      var roles = {
+        ensemble: '综合四项信号',
+        freq: '全期频次信号',
+        recent: '近期窗口信号',
+        omit: '遗漏回补信号',
+        follow: '转移跟随信号',
+        hotcold: '冷热分层抽样',
+        sumrange: '结构约束抽样'
+      };
+      return roles[method] || '统计策略';
+    }
+
+    function strategyAblationGroup(method) {
+      if (method === 'ensemble') return '综合策略；单项信号见 freq / recent / omit / follow';
+      if (['freq', 'recent', 'omit', 'follow'].indexOf(method) >= 0) return '综合策略的单信号消融';
+      return '独立结构策略';
+    }
+
+    function emptySegmentAgg() {
+      return { sample: 0, wins: 0, frontHits: 0, backHits: 0, money: 0, winRates: [], frontHitRates: [], runs: 0 };
+    }
+
+    function aggregateSegment(runs) {
+      var by = {};
+      var baseline = runs[0] && runs[0].baseline;
+      var periods = runs.reduce(function (sum, run) { return sum + (run && run.periods || 0); }, 0);
+      runs.forEach(function (run) {
+        if (!run || !Array.isArray(run.methods)) return;
+        run.methods.forEach(function (m) {
+          if (!m.sample) return;
+          var a = by[m.method] || (by[m.method] = emptySegmentAgg());
+          var wins = Math.round(m.winRate * m.sample);
+          a.sample += m.sample;
+          a.wins += wins;
+          a.frontHits += m.frontAvg * m.sample;
+          a.backHits += m.backAvg * m.sample;
+          a.money += m.avgPrize * m.sample;
+          a.winRates.push(m.winRate);
+          a.frontHitRates.push(m.frontHit1);
+          a.runs += 1;
+        });
+      });
+      var methods = Object.keys(by).map(function (key) {
+        var a = by[key];
+        var winRate = a.sample ? a.wins / a.sample : 0;
+        var ci = wilsonInterval(a.wins, a.sample);
+        var seedMean = a.winRates.length ? mean(a.winRates) : 0;
+        var seedSd = a.winRates.length > 1 ? stdDev(a.winRates) : 0;
+        return {
+          method: key,
+          name: (PRED_METHODS[key] || {}).name || key,
+          sample: a.sample,
+          wins: a.wins,
+          winRate: winRate,
+          ci: ci,
+          seedMean: seedMean,
+          seedSd: seedSd,
+          frontAvg: a.sample ? a.frontHits / a.sample : 0,
+          backAvg: a.sample ? a.backHits / a.sample : 0,
+          avgPrize: a.sample ? a.money / a.sample : 0,
+          winRateBySeed: a.winRates,
+          frontHit1BySeed: a.frontHitRates,
+          runs: a.runs
+        };
+      });
+      return { methods: methods, baseline: baseline, periods: periods, runs: runs.length };
+    }
+
+    function stabilitySummary(tuning, holdout, baseline) {
+      if (!tuning || !holdout || !tuning.sample || !holdout.sample || !baseline) {
+        return { state: 'insufficient', label: '样本不足', drift: null, sameSign: false };
+      }
+      var tuningAbove = tuning.winRate > baseline.winRate;
+      var holdoutAbove = holdout.winRate > baseline.winRate;
+      var sameSign = tuningAbove === holdoutAbove;
+      var drift = Math.abs(tuning.winRate - holdout.winRate);
+      var state = !sameSign ? 'reversed' : drift > 0.02 ? 'drift' : 'stable';
+      var label = !sameSign ? '两段方向反转' : drift > 0.02 ? '两段有漂移' : '两段同向';
+      return { state: state, label: label, drift: drift, sameSign: sameSign, tuningAbove: tuningAbove, holdoutAbove: holdoutAbove };
+    }
+
+    function experimentVerdict(m, tuning, holdout, baseline, stability) {
+      if (!holdout || !holdout.sample) return '保留段样本不足';
+      if (stability.state === 'reversed') return '方向在保留段反转，结果不稳定';
+      if (holdout.winRate <= baseline.winRate) return '保留段未优于随机基准';
+      if (m.adjustedP < 0.05 && holdout.ci.lo > baseline.winRate && stability.state === 'stable') {
+        return '保留段显示同向优势；样本仍有限，不构成预测依据';
+      }
+      return '两段同向，但未达校正显著水平，需更多样本';
+    }
+
+    function experiment(rows, opts) {
+      opts = opts || {};
+      var totalRows = Array.isArray(rows) ? rows.length : 0;
+      var minHistory = opts.minHistory == null ? 200 : Number(opts.minHistory);
+      var holdoutPeriods = clampExperimentInt(opts.holdoutPeriods, 5, 50, 20);
+      var tuningPeriods = clampExperimentInt(opts.tuningPeriods, 10, 200, 50);
+      var seedCount = clampExperimentInt(opts.seedCount, 1, 5, 3);
+      var trials = clampExperimentInt(opts.trials, 1, 20, 2);
+      var baseSeed = opts.seed == null ? 20260101 : Number(opts.seed) || 20260101;
+      var methods = opts.methods || Object.keys(PRED_METHODS);
+      var seeds = [];
+      for (var s = 0; s < seedCount; s++) seeds.push(baseSeed + s * 7919);
+
+      var available = totalRows >= minHistory + holdoutPeriods + 1;
+      if (!available) {
+        return {
+          available: false,
+          reason: '历史样本不足：至少需要 ' + minHistory + ' 期训练样本与保留集，当前 ' + totalRows + ' 期。',
+          totalRows: totalRows,
+          minHistory: minHistory,
+          holdoutPeriods: holdoutPeriods,
+          tuningPeriods: tuningPeriods,
+          seeds: seeds,
+          seedCount: seeds.length,
+          trials: trials,
+          methods: []
+        };
+      }
+
+      function runSegment(rows, offset, count, label) {
+        if (count <= 0) return null;
+        var runs = seeds.map(function (seed) {
+          return backtest(rows, {
+            targetStart: offset,
+            targetEnd: offset + count,
+            periods: count,
+            trials: trials,
+            minHistory: minHistory,
+            seed: seed,
+            methods: methods,
+            segments: false
+          });
+        });
+        var agg = aggregateSegment(runs);
+        agg.label = label;
+        agg.periods = count;
+        return agg;
+      }
+
+      var holdout = runSegment(rows, 0, holdoutPeriods, 'holdout');
+      var tuning = runSegment(rows, holdoutPeriods, tuningPeriods, 'tuning');
+      var baseline = (holdout && holdout.baseline) || (tuning && tuning.baseline);
+
+      var methodsOut = methods.map(function (method) {
+        var t = tuning && tuning.methods.find(function (x) { return x.method === method; });
+        var h = holdout && holdout.methods.find(function (x) { return x.method === method; });
+        var sample = (t ? t.sample : 0) + (h ? h.sample : 0);
+        var wins = (t ? t.wins : 0) + (h ? h.wins : 0);
+        var winRate = sample ? wins / sample : 0;
+        var ci = wilsonInterval(wins, sample);
+        var z = baseline ? zScore(winRate, baseline.winRate, sample) : 0;
+        var p = twoSidedP(z);
+        var adjustedP = bonferroniP(p, methods.length);
+        var riskDiff = baseline ? winRate - baseline.winRate : 0;
+        var effectSize = baseline ? 2 * (Math.asin(Math.sqrt(Math.max(0, Math.min(1, winRate)))) - Math.asin(Math.sqrt(Math.max(0, Math.min(1, baseline.winRate))))) : 0;
+        var stability = stabilitySummary(t, h, baseline);
+        var entry = {
+          method: method,
+          name: (PRED_METHODS[method] || {}).name || method,
+          desc: (PRED_METHODS[method] || {}).desc || '',
+          role: strategyRole(method),
+          ablationGroup: strategyAblationGroup(method),
+          tuning: t,
+          holdout: h,
+          sample: sample,
+          wins: wins,
+          winRate: winRate,
+          ci: ci,
+          z: z,
+          p: p,
+          adjustedP: adjustedP,
+          riskDiff: riskDiff,
+          effectSize: effectSize,
+          stability: stability
+        };
+        entry.verdict = experimentVerdict(entry, t, h, baseline, stability);
+        return entry;
+      });
+
+      return {
+        available: true,
+        totalRows: totalRows,
+        minHistory: minHistory,
+        holdoutPeriods: holdout.periods,
+        tuningPeriods: tuning ? tuning.periods : 0,
+        trials: trials,
+        seeds: seeds,
+        seedCount: seeds.length,
+        methods: methodsOut,
+        baseline: baseline,
+        splits: {
+          holdout: { periods: holdout.periods, sample: holdout.methods.reduce(function (sum, m) { return sum + m.sample; }, 0) },
+          tuning: tuning ? { periods: tuning.periods, sample: tuning.methods.reduce(function (sum, m) { return sum + m.sample; }, 0) } : null
+        },
+        disclaimer: '保留集仅作样本外检查；不要根据同一保留集反复挑选策略。历史偏差不能预测下期开奖结果。'
+      };
+    }
+
     return {
       computeAll: computeAll,
       rollingOccurrence: rollingOccurrence,
@@ -914,6 +1123,7 @@
       predictMethod: predictMethod,
       countMatch: countMatch,
       backtest: backtest,
+      experiment: experiment,
       movingAvg: movingAvg,
       mean: mean,
       median: median,

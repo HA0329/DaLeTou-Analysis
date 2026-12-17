@@ -174,6 +174,17 @@ test('预测方法切换与回测', () => {
   // 点击回测方法行 → 切换预测方法
   env.getEl('btTable').fire('click', { target: { closest: () => ({ dataset: { m: 'freq' } }) } });
   assert.match(text(env.getEl('predDesc')), /频次加权/, '点击回测行应切换预测方法');
+
+  // 阶段 4：策略实验报告
+  env.getEl('btnExpRun').fire('click');
+  env.runTimers();
+  const expSummary = text(env.getEl('expSummary'));
+  assert.match(expSummary, /历史样本/, '实验报告应展示历史样本量');
+  assert.match(expSummary, /保留集/, '实验报告应展示保留集设置');
+  const expTable = text(env.getEl('expTable'));
+  assert.match(expTable, /综合加权/, '实验报告应列出策略');
+  assert.match(expTable, /纯随机基准/, '实验报告应包含随机基准行');
+  assert.match(text(env.getEl('expWarning')), /不构成投注建议/, '实验报告应保留合规提醒');
 });
 
 test('模拟选号：对照最新一期判定中奖', () => {

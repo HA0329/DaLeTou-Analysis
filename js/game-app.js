@@ -62,6 +62,7 @@
   var predMethod = 'ensemble';
   var predScores = null;
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
+  var lastExperiment = null;  // 最近一次策略实验报告（训练段 / 保留段 / 多种子对照）
   var btSeed = 20260101;      // 当前回测种子（可「换一组种子」，换后结果仍可复现）
   var trendRange = 30;
   var trendShowOmit = false;
@@ -1700,6 +1701,107 @@
     }, 30);
   }
 
+  // ---------- 阶段 4：策略实验报告（训练段 / 保留段、多种子、随机对照） ----------
+  function expInt(id, dflt) {
+    var el = $(id);
+    var n = parseInt(el && el.value, 10);
+    return isFinite(n) ? n : dflt;
+  }
+
+  function expSegmentCell(seg) {
+    if (!seg || !seg.sample) return '<span class="dim-color">样本不足</span>';
+    return pct(seg.winRate, 1) +
+      '<span class="dim fs11"> · CI ' + pct(seg.ci.lo, 1) + '–' + pct(seg.ci.hi, 1) +
+      ' · ' + seg.sample + ' 注</span>';
+  }
+
+  function expVerdictClass(verdict) {
+    if (/反转|不稳定/.test(verdict)) return 'cold';
+    if (/优势/.test(verdict)) return 'good';
+    if (/未优于/.test(verdict)) return 'norm';
+    return 'warn';
+  }
+
+  function renderExperiment() {
+    var res = lastExperiment;
+    if (!res) return;
+    var seedLabel = $('expSeedLabel');
+    if (seedLabel) seedLabel.textContent = res.available ? '种子 ' + res.seeds.join(' / ') : '';
+
+    if (!res.available) {
+      $('expSummary').innerHTML = '<div class="exp-summary"><div class="exp-card"><b>样本不足</b><span>' + esc(res.reason) + '</span></div></div>';
+      $('expTable').innerHTML = '<tr><td colspan="8" class="dim-color">当前历史数据不足以运行保留段实验，请减少保留集或等待更多开奖记录。</td></tr>';
+      $('expWarning').textContent = '历史样本不足时不要解释为策略失效；本报告只做样本对照，不构成投注建议或中奖预测。';
+      return;
+    }
+
+    var totalSample = res.methods.reduce(function (sum, m) { return sum + m.sample; }, 0);
+    var baseline = res.baseline;
+    $('expSummary').innerHTML =
+      '<div class="exp-summary">' +
+        '<div class="exp-card"><b>历史样本</b><span>' + res.totalRows + ' 期</span></div>' +
+        '<div class="exp-card"><b>保留集</b><span>' + res.holdoutPeriods + ' 期 · 样本外检查</span></div>' +
+        '<div class="exp-card"><b>训练 / 对照段</b><span>' + res.tuningPeriods + ' 期</span></div>' +
+        '<div class="exp-card"><b>重复种子</b><span>' + res.seedCount + ' 组 · 固定可复现</span></div>' +
+        '<div class="exp-card"><b>实验注数</b><span>' + totalSample + ' 注</span></div>' +
+        '<div class="exp-card"><b>随机基准中奖率</b><span>' + pct(baseline.winRate, 2) + '</span></div>' +
+      '</div>';
+
+    var html = '<thead><tr>' +
+      '<th>策略 / 角色</th><th>训练段</th><th>保留段</th><th>随机基准</th><th>差值 / 效应量</th><th>校正 p</th><th>稳定性</th><th>结论</th>' +
+      '</tr></thead><tbody>';
+
+    res.methods.forEach(function (m) {
+      var st = m.stability;
+      var stabilityClass = st.state === 'stable' ? 'good' : st.state === 'reversed' ? 'cold' : 'warn';
+      var driftTxt = st.drift == null ? '' : ' · 差 ' + pct(st.drift, 1);
+      var diffTxt = (m.riskDiff >= 0 ? '+' : '') + pct(m.riskDiff, 2) + ' · h ' + m.effectSize.toFixed(2);
+      html += '<tr>' +
+        '<td class="fw6" title="' + esc(m.desc || m.role) + '">' + esc(m.name) + '<br><span class="dim fs11">' + esc(m.role) + ' · ' + esc(m.ablationGroup) + '</span></td>' +
+        '<td>' + expSegmentCell(m.tuning) + '</td>' +
+        '<td>' + expSegmentCell(m.holdout) + '</td>' +
+        '<td>' + pct(baseline.winRate, 2) + '</td>' +
+        '<td>' + diffTxt + '</td>' +
+        '<td>' + m.adjustedP.toFixed(4) + '</td>' +
+        '<td><span class="badge ' + stabilityClass + '">' + esc(st.label) + '</span><br><span class="dim fs11">' + esc(m.ablationGroup) + '</span></td>' +
+        '<td><span class="badge ' + expVerdictClass(m.verdict) + '">' + esc(m.verdict) + '</span></td>' +
+      '</tr>';
+    });
+
+    html += '<tr class="table-head-row"><td class="fw6">纯随机基准</td><td>—</td><td>—</td><td>' + pct(baseline.winRate, 2) + '</td>' +
+      '<td>基准线 · 期望净回报 ' + baseline.netExpect.toFixed(2) + ' 元/注</td><td>—</td><td>组合数学精确值</td><td>所有策略都应与此基准比较</td></tr>';
+    html += '</tbody>';
+    $('expTable').innerHTML = html;
+    $('expWarning').textContent = res.disclaimer + ' 本页面仅用于历史数据统计、技术学习与个人娱乐研究，不构成投注建议、方案推荐、收益承诺或中奖预测；请理性参与、量力而行。';
+  }
+
+  function runExperiment() {
+    var btn = $('btnExpRun');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    $('expWrap').hidden = false;
+    $('expSummary').innerHTML = '<span class="dim-color">实验计算中…</span>';
+    $('expTable').innerHTML = '<tr><td colspan="8" class="dim-color">实验计算中…</td></tr>';
+    setTimeout(function () {
+      var t0 = Date.now();
+      var res = Core.experiment(state.rows, {
+        holdoutPeriods: expInt('expHoldout', 20),
+        tuningPeriods: expInt('expTuning', 50),
+        seedCount: expInt('expSeeds', 3),
+        trials: 2,
+        minHistory: 200
+      });
+      lastExperiment = res;
+      renderExperiment();
+      btn.disabled = false;
+      if (res.available) {
+        toast('策略实验完成：' + res.methods.length + ' 个策略 · ' + (Date.now() - t0) + 'ms', true);
+      } else {
+        toast(res.reason || '样本不足，暂不能运行实验', false);
+      }
+    }, 30);
+  }
+
   // ---------- 开奖记录 ----------
   var recPage = 0, recPageSize = 50, recQuery = '';
   var recOpen = {};
@@ -2083,6 +2185,7 @@
       selectPredMethod(b.dataset.m);
     });
     $('btnBacktest').addEventListener('click', runBacktest);
+    $('btnExpRun').addEventListener('click', runExperiment);
     $('btnBtSeed').addEventListener('click', function () {
       btSeed = (btSeed * 48271) % 2147483647;
       if (btSeed < 1) btSeed = 20260101;
