@@ -51,6 +51,20 @@ for (const file of HTML_FILES) {
     }
     assert.ok(sw.includes("'./css/styles.css'"), 'sw.js ASSETS 缺少 css/styles.css');
   });
+
+  test(`${file} 页面可见版本、仓库地址与合规提醒完整`, () => {
+    const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const meta = html.match(/<meta\s+name="version"\s+content="([^"]+)"/);
+    const footer = html.match(/<span\b[^>]*class="[^"]*site-version[^"]*"[^>]*>v([^<]+)</);
+    assert.ok(meta, '缺少 meta[name=version]');
+    assert.ok(footer, '缺少页脚可见版本号');
+    assert.equal(meta[1], VERSION, 'meta 版本与 package.json 不一致');
+    assert.equal(footer[1], VERSION, '页脚版本与 package.json 不一致');
+    assert.match(html, /github\.com\/HA0329\/DaLeTou-Analysis/, '页脚缺少项目仓库地址');
+    for (const kw of ['不构成任何彩票投注建议', '中奖预测', '理性参与', '未满 18 周岁']) {
+      assert.match(html, new RegExp(kw), '合规提醒缺少：' + kw);
+    }
+  });
 }
 
 test('页面内不残留旧版本查询参数', () => {

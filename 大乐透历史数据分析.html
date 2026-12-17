@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
 <meta name="theme-color" content="#9d0a22">
+<meta name="version" content="2.4.0">
 <title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -106,6 +107,7 @@
         <div class="wb-kicker">Research Workbench</div>
         <h2>研究工作台</h2>
         <p>先看最新开奖、数据状态和当前统计范围，再按主题进入对应分析模块；原有面板保留在页面下方。</p>
+        <p class="wb-legal">纯历史数据研究与娱乐参考，不构成投注建议或中奖预测。</p>
       </div>
       <div class="wb-summary" id="wbSummary"></div>
     </div>
@@ -595,9 +597,14 @@
 </div>
 
 <footer>
-  <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
+  <div class="footer-top">
+    <span class="site-version" id="siteVersion">v2.4.0</span>
+    <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
+    <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
+  </div>
+  <p class="legal-note"><b>⚠️ 法律与娱乐提醒：</b>本页面仅用于历史开奖数据统计、技术学习与个人娱乐研究，不构成任何彩票投注建议、方案推荐、收益承诺或中奖预测。彩票开奖为独立随机事件，历史频率、遗漏、共现与统计检验都不能预测未来结果；请理性参与、量力而行，未满 18 周岁不得购买彩票及兑奖，请勿追号、倍投或借贷购彩。</p>
   <p class="mt10">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
-  <p class="mt8">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
+  <p class="mt8">数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
 <script defer src="data.js?v=2.4.0"></script>

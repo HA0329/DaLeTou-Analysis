@@ -321,6 +321,7 @@ main{max-width:1240px; margin:0 auto; padding:0 22px; counter-reset:panel;}
 .wb-kicker{font-size:10px; letter-spacing:2px; color:var(--gold); font-weight:800; text-transform:uppercase;}
 .wb-intro h2{font-size:20px; line-height:1.25; margin:6px 0 6px;}
 .wb-intro p{font-size:13px; line-height:1.7; color:var(--muted); max-width:520px;}
+.wb-legal{margin-top:6px; font-size:12px; color:var(--gold-d); font-weight:600;}
 .wb-summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
 .wb-stat{background:var(--surface-2); border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-width:0;}
 .wb-stat .k{font-size:11px; letter-spacing:1.1px; color:var(--muted); text-transform:uppercase; font-weight:600;}
@@ -568,6 +569,12 @@ footer{
 footer b{color:var(--warm-ink);}
 footer a{color:var(--blue); text-decoration:none;}
 footer a:hover{text-decoration:underline;}
+.footer-top{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px;}
+.site-version{display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px; background:var(--gold-soft); color:var(--gold-d); font-weight:700; font-size:12px; letter-spacing:.2px; font-variant-numeric:tabular-nums;}
+.repo-link{font-weight:700;}
+.repo-url{font-size:11.5px; color:var(--muted);}
+.legal-note{padding:10px 12px; border:1px solid var(--line); border-left:3px solid var(--red); border-radius:10px; background:var(--surface);}
+html[data-theme="dark"] .legal-note{background:var(--surface-2);}
 
 /* 玩法规则 / 中奖查询 */
 .rules-table{width:100%; border-collapse:collapse; margin:12px 0 8px; font-size:13.5px;}
@@ -774,6 +781,9 @@ tr.rec-open td{background:var(--warm);}
   .latest-extra{grid-template-columns:1fr 1fr;}
   .dm-source{flex-wrap:wrap; gap:6px;}
   .dm-source .rt{margin-left:0;}
+  .repo-url{display:none;}
+  footer{padding:18px 16px;}
+  .footer-top{gap:6px 10px;}
 }
 
 @media (prefers-reduced-motion:reduce){
