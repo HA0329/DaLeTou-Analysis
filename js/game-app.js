@@ -2203,7 +2203,7 @@
     decoratePanelHeads();
     initModals();
     initScrollProgress();
-    Check.init();
+    if (Check) Check.init();
 
     state.range = +recall(RANGE_KEY, 0) || 0;
     $('globalRange').value = String(state.range);

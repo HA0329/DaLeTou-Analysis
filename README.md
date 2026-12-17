@@ -119,7 +119,7 @@ GitHub Actions 的 runner 在海外机房，体彩官网会返回 **HTTP 567 WAF
 - `GITHUB_TOKEN` 的 push 不会触发其他 workflow，这是 GitHub 的安全设计
 - 因此数据 workflow 在推送 `data.js` / `ssq-data.js` 后，会用 `gh workflow run pages.yml --ref main` 显式触发 Pages 部署；`pages.yml` 每天北京时间 00:30 还有一次兜底部署
 - 判断线上是否最新：看页面顶部「数据更新」角标，或直接比较 `latest.json` 与 `data.js` / `ssq-data.js` 的最新一期
-- GitHub Pages 项目站点默认同一时间只有一个发布来源；特性分支推送后可在 Settings → Pages 临时切换到该分支预览，但会替换当前线上来源，预览验收后应切回 `main`。当前 `pages.yml` 仍只自动部署 `main`，避免未验收版本覆盖线上
+- GitHub Pages 项目站点默认同一时间只有一个发布来源。当前 `feature/statistical-engine-v2.4` 仅通过 Settings → Pages 的“Deploy from a branch”临时预览，尚未合并 `main`；预览验收后需在同一页面把 Branch 切回 `main`、目录保留 `/ (root)` 并保存，再恢复主仓库线上来源
 
 ---
 
@@ -364,12 +364,13 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 
 ## 版本
 
-### v2.4.0（本地特性分支，未推送主仓库）
+### v2.4.0（特性分支 `feature/statistical-engine-v2.4`，已推送远端做 Pages 预览，未合并 `main`）
 
 - 统计严谨层：频率面板按理论随机抽取概率做卡方均匀性检验，号码榜与共现榜补充 Wilson 95% 置信区间和 Bonferroni 校正 p 值
 - 显著性结果仅描述历史样本偏离，不代表号码下期更容易出现，也不构成中奖承诺
 - 页脚展示可见版本号与项目仓库地址；工作台与页脚补充纯娱乐、不构成投注建议、未满 18 周岁不得购彩等合规提醒
 - 统一版本号 2.4.0 / 缓存 `dlt-cache-v2.4.0`
+- 回退预览：Settings → Pages → Branch 切回 `main`、目录 `/ (root)` 后保存；确认无需保留分支时再删除远端分支
 
 ### v2.3.0（本地特性分支，未推送主仓库）
 
