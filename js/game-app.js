@@ -63,6 +63,7 @@
   var predScores = null;
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
   var lastExperiment = null;  // 最近一次策略实验报告（训练段 / 保留段 / 多种子对照）
+  var pluginRegistry = null;  // 阶段 5：受控内置插件注册中心
   var btSeed = 20260101;      // 当前回测种子（可「换一组种子」，换后结果仍可复现）
   var trendRange = 30;
   var trendShowOmit = false;
@@ -581,6 +582,51 @@
       '<div class="wb-stat"><div class="k">开奖号码</div><div class="wb-balls">' + fb + '<span class="wb-sep"></span>' + bb + '</div></div>' +
       '<div class="wb-stat"><div class="k">统计范围</div><div class="v">' + rangeText + '</div><div class="s">快照共 ' + state.rows.length + ' 期</div></div>' +
       '<div class="wb-stat"><div class="k">数据更新</div><div class="v">' + esc(updateText) + '</div><div class="s">来源：' + esc(currentSourceLabel()) + '</div></div>';
+    renderPluginRegistry();
+  }
+
+  function initPluginRegistry() {
+    if (!root.FeatureRegistry || !root.BuiltInPlugins) {
+      pluginRegistry = null;
+      return;
+    }
+    try {
+      pluginRegistry = root.FeatureRegistry.create({
+        permissions: root.FeatureRegistry.PERMISSIONS.slice(),
+        context: { game: cfg.logTag || GAME.name || '' }
+      });
+      root.BuiltInPlugins.register(pluginRegistry, { game: cfg.logTag || '' });
+    } catch (e) {
+      pluginRegistry = null;
+      console.error('插件注册中心启动失败，页面仍按内置功能运行：', e);
+    }
+  }
+
+  function renderPluginRegistry() {
+    var box = $('pluginRegistry');
+    if (!box) return;
+    if (!pluginRegistry) {
+      box.innerHTML = '<p class="wb-plugin-empty">插件注册模块暂不可用，当前页面仍按内置功能运行。</p>';
+      return;
+    }
+    var categoryLabels = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
+    var statusLabels = { registered: '已登记', installed: '已安装', active: '已启用', deactivated: '已停用', uninstalled: '已卸载', error: '异常' };
+    var plugins = pluginRegistry.snapshot();
+    var cards = plugins.map(function (p) {
+      var deps = Object.keys(p.requires || {});
+      var meta = 'v' + p.version + ' · ' + (statusLabels[p.state] || p.state) + ' · 权限 ' + (p.permissions || []).join('、');
+      return '<div class="wb-plugin-card' + (p.state === 'error' ? ' is-error' : '') + '">' +
+        '<div class="wb-plugin-head"><span class="wb-plugin-name">' + esc(p.name) + '</span>' +
+        '<span class="wb-plugin-badge">' + esc(categoryLabels[p.category] || p.category) + '</span></div>' +
+        '<div class="wb-plugin-desc">' + esc(p.description) + '</div>' +
+        '<div class="wb-plugin-meta">' + esc(meta) + '</div>' +
+        (deps.length ? '<div class="wb-plugin-meta">依赖：' + esc(deps.join('、')) + '</div>' : '') +
+        (p.error ? '<div class="wb-plugin-error">' + esc(p.error) + '</div>' : '') +
+        '</div>';
+    }).join('');
+    box.innerHTML =
+      '<div class="wb-plugin-title"><span>内置插件</span><span>' + plugins.length + ' 个 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
+      '<div class="wb-plugin-grid">' + cards + '</div>';
   }
 
   // ---------- 概览卡片 ----------
@@ -2301,6 +2347,7 @@
   // ---------- 初始化 ----------
   function init() {
     initTheme();
+    initPluginRegistry();
     Charts.attachHover();
     bindEvents();
     decoratePanelHeads();

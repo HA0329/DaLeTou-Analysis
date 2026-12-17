@@ -18,6 +18,7 @@ const rawData = SsqShared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'ssq
 const SCRIPTS = [
   'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js',
   'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js',
+  'js/feature-registry.js', 'js/builtin-plugins.js',
   'js/pick-lab-core.js', 'js/pick-lab.js',
   'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js',
   'js/game-app.js', 'js/ssq-app.js'
@@ -39,6 +40,8 @@ test('双色球页面初始化：不抛异常且各面板都有内容', () => {
   assert.match(text(g('overview')), /数据总期数/);
   assert.match(text(g('wbSummary')), new RegExp('第 ' + rawData[0][0] + ' 期'), '工作台未渲染最新开奖');
   assert.match(text(g('wbSummary')), /开奖号码/, '工作台号码卡片未渲染');
+  assert.match(text(g('pluginRegistry')), /内置插件/, '双色球插件清单未渲染');
+  assert.match(text(g('pluginRegistry')), /策略实验实验室/, '实验插件未登记');
   assert.match(text(g('overview')), /红球平均和值/);
   assert.match(text(g('overview')), /本期开奖后/);
   assert.match(text(g('heroSub')), /覆盖第 \d{7} 期/);

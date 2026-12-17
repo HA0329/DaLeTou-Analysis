@@ -200,6 +200,8 @@ js/game-core.js             通用统计引擎：computeAll / 预测 / 回测
 js/game-check.js            通用中奖查询（由规则决定奖级与固定奖）
 js/game-share.js            通用 1080×1350 分享图渲染
 js/game-app.js              通用页面引擎：面板渲染、统计范围、在线更新、数据诊所、弹窗与交互
+js/feature-registry.js       受控插件注册中心：元信息、依赖排序、权限、生命周期、错误隔离与事件总线
+js/builtin-plugins.js        内置插件清单：历史记录、频率分析、图表引擎、实验实验室、选号工具
 
 js/dlt-shared.js            大乐透薄包装（game-shared + 大乐透规则）
 js/dlt-sources.js           大乐透数据源适配：新浪 / 官网 / 中彩网 / JSONP / 浏览器兜底
@@ -363,6 +365,13 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 ---
 
 ## 版本
+
+### v2.6.0（特性分支 `feature/feature-registry-v2.6`，阶段 5 插件系统）
+
+- 受控轻量插件注册中心：插件元信息、依赖拓扑、权限声明、安装 / 激活 / 停用 / 卸载生命周期与错误隔离
+- 内置插件先完成清单迁移：历史记录、频率分析、图表引擎、策略实验实验室、选号工具；工作台可查看插件状态、权限与依赖
+- 本轮不接入任意第三方在线 JavaScript；插件只能通过注册中心 API 与已声明权限访问受控能力
+- 统一版本号 2.6.0 / 缓存 `dlt-cache-v2.6.0`
 
 ### v2.5.0（特性分支 `feature/experiment-lab-v2.5`，已推送远端做 Pages 预览，未合并 `main`）
 

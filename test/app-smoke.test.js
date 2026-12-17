@@ -20,7 +20,7 @@ const rawData = Shared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'data.j
 function bootPage(opts) {
   const env = createSandbox(Object.assign({ rawData }, opts));
   vm.createContext(env.sandbox);
-  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/builtin-plugins.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;
@@ -35,6 +35,9 @@ test('页面初始化：不抛异常且各面板都有内容', () => {
   assert.match(text(g('overview')), /数据总期数/, '概览卡片未渲染');
   assert.match(text(g('wbSummary')), new RegExp('第 ' + rawData[0][0] + ' 期'), '工作台未渲染最新开奖');
   assert.match(text(g('wbSummary')), /开奖号码/, '工作台号码卡片未渲染');
+  assert.match(text(g('pluginRegistry')), /内置插件/, '插件清单未渲染');
+  assert.match(text(g('pluginRegistry')), /策略实验实验室/, '实验插件未登记');
+  assert.match(text(g('pluginRegistry')), /受控扩展/, '插件清单应说明受控扩展边界');
   assert.match(text(g('heroSub')), /覆盖第 \d{5} 期/, '页头摘要未渲染');
   assert.match(text(g('latestDraw')), /第 \d{5} 期/, '最新一期未渲染');
   assert.match(text(g('latestAnnounce')), /奖级/, '开奖公告未渲染');

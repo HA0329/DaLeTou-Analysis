@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="双色球全量历史开奖数据分析：红球走势、遗漏、跨度、重号、共现热力图、奖池与返奖率、中奖查询与历史回测。零依赖静态运行。">
 <meta name="theme-color" content="#9d0a22">
-<meta name="version" content="2.5.0">
+<meta name="version" content="2.6.0">
 <title>双色球历史开奖数据分析</title>
 <link rel="manifest" href="manifest-ssq.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=2.5.0">
+<link rel="stylesheet" href="css/styles.css?v=2.6.0">
 </head>
 <body>
 
@@ -147,6 +147,7 @@
         </div>
       </div>
     </nav>
+    <div class="wb-plugins" id="pluginRegistry" aria-label="内置插件清单"></div>
   </div>
 
   <!-- ============ 概览 ============ -->
@@ -609,7 +610,7 @@
 
 <footer>
   <div class="footer-top">
-    <span class="site-version" id="siteVersion">v2.5.0</span>
+    <span class="site-version" id="siteVersion">v2.6.0</span>
     <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
     <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
   </div>
@@ -618,22 +619,24 @@
   <p class="mt8">数据自动更新：每周二 / 四 / 日 21:45（23:00 兜底）</p>
 </footer>
 
-<script defer src="ssq-data.js?v=2.5.0"></script>
-<script defer src="js/game-rules.js?v=2.5.0"></script>
-<script defer src="js/game-shared.js?v=2.5.0"></script>
-<script defer src="js/ssq-shared.js?v=2.5.0"></script>
-<script defer src="js/ssq-sources.js?v=2.5.0"></script>
-<script defer src="js/game-core.js?v=2.5.0"></script>
-<script defer src="js/ssq-core.js?v=2.5.0"></script>
-<script defer src="js/dlt-charts.js?v=2.5.0"></script>
-<script defer src="js/pick-lab-core.js?v=2.5.0"></script>
-<script defer src="js/pick-lab.js?v=2.5.0"></script>
-<script defer src="js/game-check.js?v=2.5.0"></script>
-<script defer src="js/ssq-check.js?v=2.5.0"></script>
-<script defer src="js/game-share.js?v=2.5.0"></script>
-<script defer src="js/ssq-share.js?v=2.5.0"></script>
-<script defer src="js/game-app.js?v=2.5.0"></script>
-<script defer src="js/ssq-app.js?v=2.5.0"></script>
+<script defer src="ssq-data.js?v=2.6.0"></script>
+<script defer src="js/game-rules.js?v=2.6.0"></script>
+<script defer src="js/game-shared.js?v=2.6.0"></script>
+<script defer src="js/ssq-shared.js?v=2.6.0"></script>
+<script defer src="js/ssq-sources.js?v=2.6.0"></script>
+<script defer src="js/game-core.js?v=2.6.0"></script>
+<script defer src="js/ssq-core.js?v=2.6.0"></script>
+<script defer src="js/dlt-charts.js?v=2.6.0"></script>
+<script defer src="js/feature-registry.js?v=2.6.0"></script>
+<script defer src="js/builtin-plugins.js?v=2.6.0"></script>
+<script defer src="js/pick-lab-core.js?v=2.6.0"></script>
+<script defer src="js/pick-lab.js?v=2.6.0"></script>
+<script defer src="js/game-check.js?v=2.6.0"></script>
+<script defer src="js/ssq-check.js?v=2.6.0"></script>
+<script defer src="js/game-share.js?v=2.6.0"></script>
+<script defer src="js/ssq-share.js?v=2.6.0"></script>
+<script defer src="js/game-app.js?v=2.6.0"></script>
+<script defer src="js/ssq-app.js?v=2.6.0"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

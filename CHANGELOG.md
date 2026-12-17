@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.0 — 2026-12-18（特性分支 `feature/feature-registry-v2.6`，阶段 5 插件系统）
+
+### 受控轻量插件注册中心：登记、依赖、权限、生命周期与错误隔离
+
+- 新增零依赖 `FeatureRegistry`：插件声明 `id / name / category / version / permissions / requires / routes / lifecycle`，启动前做注册校验、依赖拓扑排序、缺失依赖与版本兼容检查。
+- 支持 `install / activate / deactivate / uninstall` 生命周期；单插件 hook 异常只标记为 `error` 并记录错误，不阻断其他插件；通过受控事件总线通信，不允许插件直接改写全局状态。
+- 内置插件先完成清单迁移：历史记录、频率分析、Canvas 图表引擎、策略实验实验室、选号工具；实验插件声明依赖频率分析插件，并在工作台展示名称、分类、版本、权限、依赖与启用状态。
+- 边界保持为纯静态受控扩展：本轮不接入任意第三方在线 JavaScript，不提供远程执行入口；插件只能访问已声明权限与注册中心暴露的 API。
+- 补充注册中心单元测试、页面冒烟断言、DOM 脚本顺序与离线缓存清单；统一版本号 `2.6.0` 与 Service Worker 缓存 `dlt-cache-v2.6.0`。
+
 ## 2.5.0 — 2026-12-18（特性分支 `feature/experiment-lab-v2.5`，已推送远端做 Pages 预览，未合并 `main`）
 
 ### 策略实验实验室：训练 / 保留段、多种子随机对照与可复现报告

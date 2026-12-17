@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const HTML_FILE = '双色球历史数据分析.html';
 const html = fs.readFileSync(path.join(ROOT, HTML_FILE), 'utf8');
-const JS_FILES = ['js/game-app.js', 'js/ssq-app.js', 'js/game-check.js', 'js/ssq-check.js', 'js/dlt-charts.js', 'js/game-core.js', 'js/ssq-core.js', 'js/ssq-sources.js', 'js/game-shared.js', 'js/game-rules.js', 'js/ssq-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js'];
+const JS_FILES = ['js/game-app.js', 'js/ssq-app.js', 'js/game-check.js', 'js/ssq-check.js', 'js/dlt-charts.js', 'js/game-core.js', 'js/ssq-core.js', 'js/ssq-sources.js', 'js/game-shared.js', 'js/game-rules.js', 'js/ssq-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/feature-registry.js', 'js/builtin-plugins.js'];
 const jsSources = JS_FILES.map((f) => ({ file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 
 function matchAll(code, re) {
@@ -72,7 +72,7 @@ test('SSQ HTML 引用的本地资源都存在', () => {
 
 test('SSQ 脚本加载顺序满足依赖', () => {
   const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
-  assert.deepEqual(order, ['ssq-data.js', 'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js', 'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js', 'js/game-app.js', 'js/ssq-app.js']);
+  assert.deepEqual(order, ['ssq-data.js', 'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js', 'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/builtin-plugins.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js', 'js/game-app.js', 'js/ssq-app.js']);
 });
 
 test('SSQ 所有 canvas 都带 chart-tip 提示容器', () => {
