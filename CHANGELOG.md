@@ -24,7 +24,7 @@
 ### 清理与版本
 
 - 删除遗留的根目录 `app.js`、临时 GitHub Actions 工作流与网络诊断脚本；统一版本号 `2.1.0` 与 Service Worker 缓存 `dlt-cache-v2.1.0`，新增 `npm run stamp` / `npm run verify:version`。
-- `npm test` 133 项通过（含双色球冒烟 4 项、版本一致性 7 项），`npm run lint` 通过。
+- `npm test`（`node --test`）全部通过（含双色球冒烟 4 项、版本一致性 7 项），`npm run lint` 通过。
 
 ## 2.0.2 — 2026-12-09
 
@@ -142,7 +142,7 @@
 ### 测试
 
 - 新增最新一期上下文测试：8.04/7.20 时点、26139 期期号、福运奖 15 亿启动 / 3 亿停止边界；全量 100 项通过。
-- Service Worker 缓存升级 `dlt-cache-v1.7.5`。
+- Service Worker 缓存升级 `dlt-cache-v1.7.4`。
 
 ## 1.7.4 — 2026-12-04
 
@@ -176,7 +176,7 @@
 
 ### 测试
 
-- 新增 `latest.json` 清单校验、`file://` 只读提醒契约、本机定时器开关测试。
+- 新增 `latest.json` 清单校验、`file://` 只读提醒契约测试、本机定时器开关测试。
 
 ## 1.7.2 — 2026-12-04
 
