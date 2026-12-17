@@ -33,6 +33,8 @@ test('页面初始化：不抛异常且各面板都有内容', () => {
   const g = env.getEl;
 
   assert.match(text(g('overview')), /数据总期数/, '概览卡片未渲染');
+  assert.match(text(g('wbSummary')), new RegExp('第 ' + rawData[0][0] + ' 期'), '工作台未渲染最新开奖');
+  assert.match(text(g('wbSummary')), /开奖号码/, '工作台号码卡片未渲染');
   assert.match(text(g('heroSub')), /覆盖第 \d{5} 期/, '页头摘要未渲染');
   assert.match(text(g('latestDraw')), /第 \d{5} 期/, '最新一期未渲染');
   assert.match(text(g('latestAnnounce')), /奖级/, '开奖公告未渲染');

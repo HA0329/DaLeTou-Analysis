@@ -9,7 +9,7 @@
 <title>双色球历史开奖数据分析</title>
 <link rel="manifest" href="manifest-ssq.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=2.2.0">
+<link rel="stylesheet" href="css/styles.css?v=2.3.0">
 </head>
 <body>
 
@@ -99,6 +99,54 @@
 </header>
 
 <main>
+  <div class="workbench" id="workbench" aria-label="研究工作台">
+    <div class="wb-head">
+      <div class="wb-intro">
+        <div class="wb-kicker">Research Workbench</div>
+        <h2>研究工作台</h2>
+        <p>先看最新开奖、数据状态和当前统计范围，再按主题进入对应分析模块；原有面板保留在页面下方。</p>
+      </div>
+      <div class="wb-summary" id="wbSummary"></div>
+    </div>
+    <nav class="wb-groups" aria-label="分析主题分组">
+      <div class="wb-group">
+        <h3>数据与记录</h3>
+        <div class="wb-links">
+          <a href="#overview">概览</a>
+          <a href="#latest">最新开奖</a>
+          <a href="#pooltrend">奖池销量</a>
+          <a href="#prize">奖金返奖</a>
+          <a href="#records">历史记录</a>
+        </div>
+      </div>
+      <div class="wb-group">
+        <h3>统计研究</h3>
+        <div class="wb-links">
+          <a href="#trend">走势图</a>
+          <a href="#freq">频率</a>
+          <a href="#omit">遗漏</a>
+          <a href="#sum">和值</a>
+          <a href="#span">跨度</a>
+          <a href="#dist">结构</a>
+          <a href="#repeat">重号邻号</a>
+          <a href="#mod3">012路</a>
+          <a href="#matrix">号码矩阵</a>
+          <a href="#cooccur">共现</a>
+          <a href="#combo">组合</a>
+        </div>
+      </div>
+      <div class="wb-group">
+        <h3>实验与工具</h3>
+        <div class="wb-links">
+          <a href="#check">中奖查询</a>
+          <a href="#pick">玩法实验室</a>
+          <a href="#predict">策略回测</a>
+          <a href="#rules">玩法规则</a>
+        </div>
+      </div>
+    </nav>
+  </div>
+
   <!-- ============ 概览 ============ -->
   <section class="cards" id="overview" data-sec="overview"></section>
 
@@ -531,22 +579,22 @@
   <p class="mt8">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周二 / 四 / 日 21:45（23:00 兜底）</p>
 </footer>
 
-<script defer src="ssq-data.js?v=2.2.0"></script>
-<script defer src="js/game-rules.js?v=2.2.0"></script>
-<script defer src="js/game-shared.js?v=2.2.0"></script>
-<script defer src="js/ssq-shared.js?v=2.2.0"></script>
-<script defer src="js/ssq-sources.js?v=2.2.0"></script>
-<script defer src="js/game-core.js?v=2.2.0"></script>
-<script defer src="js/ssq-core.js?v=2.2.0"></script>
-<script defer src="js/dlt-charts.js?v=2.2.0"></script>
-<script defer src="js/pick-lab-core.js?v=2.2.0"></script>
-<script defer src="js/pick-lab.js?v=2.2.0"></script>
-<script defer src="js/game-check.js?v=2.2.0"></script>
-<script defer src="js/ssq-check.js?v=2.2.0"></script>
-<script defer src="js/game-share.js?v=2.2.0"></script>
-<script defer src="js/ssq-share.js?v=2.2.0"></script>
-<script defer src="js/game-app.js?v=2.2.0"></script>
-<script defer src="js/ssq-app.js?v=2.2.0"></script>
+<script defer src="ssq-data.js?v=2.3.0"></script>
+<script defer src="js/game-rules.js?v=2.3.0"></script>
+<script defer src="js/game-shared.js?v=2.3.0"></script>
+<script defer src="js/ssq-shared.js?v=2.3.0"></script>
+<script defer src="js/ssq-sources.js?v=2.3.0"></script>
+<script defer src="js/game-core.js?v=2.3.0"></script>
+<script defer src="js/ssq-core.js?v=2.3.0"></script>
+<script defer src="js/dlt-charts.js?v=2.3.0"></script>
+<script defer src="js/pick-lab-core.js?v=2.3.0"></script>
+<script defer src="js/pick-lab.js?v=2.3.0"></script>
+<script defer src="js/game-check.js?v=2.3.0"></script>
+<script defer src="js/ssq-check.js?v=2.3.0"></script>
+<script defer src="js/game-share.js?v=2.3.0"></script>
+<script defer src="js/ssq-share.js?v=2.3.0"></script>
+<script defer src="js/game-app.js?v=2.3.0"></script>
+<script defer src="js/ssq-app.js?v=2.3.0"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

@@ -49,6 +49,16 @@ test('SSQ 导航链接与分区一一对应', () => {
   });
 });
 
+test('SSQ 工作台：入口存在且分组链接指向有效分区', () => {
+  assert.match(html, /id="workbench"/);
+  assert.match(html, /id="wbSummary"/);
+  const workbench = html.slice(html.indexOf('id="workbench"'));
+  const sectionIds = new Set(matchAll(html, /<section[^>]*id="([^"]+)"/g));
+  matchAll(workbench, /<a href="#([^"]+)"/g).forEach((id) => {
+    assert.ok(sectionIds.has(id), '工作台链接指向不存在的分区 #' + id);
+  });
+});
+
 test('SSQ HTML 引用的本地资源都存在', () => {
   const refs = []
     .concat(matchAll(html, /<script[^>]+src="([^"]+)"/g))
