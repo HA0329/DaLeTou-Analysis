@@ -1,0 +1,52 @@
+name: apply-v211
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apply-v211.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract release files
+        run: |
+          curl -fsSL --retry 3 -o /tmp/v211.tar.gz https://aka.doubaocdn.com/s/MeO3OZVMHU
+          tar -xzf /tmp/v211.tar.gz -C .
+          git status --short | head -60
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify
+        run: |
+          npm test
+          npm run lint
+          npm run verify:version
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/apply-v211.yml
+          git add -A
+          git commit -m "feat: v2.1.1 手机端显示深度优化"
+          git push origin HEAD:main
+      - name: Trigger Pages deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sleep 2
+          for i in 1 2 3; do
+            if gh workflow run pages.yml --ref main; then
+              echo "Pages deploy triggered"
+              exit 0
+            fi
+            echo "retry $i"
+            sleep 5
+          done
+          echo "Pages trigger failed" >&2
+          exit 1
