@@ -11,9 +11,10 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
+const sharedApp = fs.readFileSync(path.join(ROOT, 'js/game-app.js'), 'utf8');
 const apps = {
-  '大乐透': fs.readFileSync(path.join(ROOT, 'js/dlt-app.js'), 'utf8'),
-  '双色球': fs.readFileSync(path.join(ROOT, 'js/ssq-app.js'), 'utf8')
+  '大乐透': sharedApp + '\n' + fs.readFileSync(path.join(ROOT, 'js/dlt-app.js'), 'utf8'),
+  '双色球': sharedApp + '\n' + fs.readFileSync(path.join(ROOT, 'js/ssq-app.js'), 'utf8')
 };
 
 test('提示条操作按钮在显示时可被点击', () => {

@@ -5,12 +5,18 @@
  * 「网络优先」：联网时永远拿最新版本，断网 / 官网不可用时用缓存兜底。
  * 不使用 cache-first，避免用户看到过期数据。
  */
-const CACHE = 'dlt-cache-v2.0.2';
+const CACHE = 'dlt-cache-v2.1.0';
 const ASSETS = [
   './',
   './大乐透历史数据分析.html',
   './双色球历史数据分析.html',
   './css/styles.css',
+  './js/game-rules.js',
+  './js/game-shared.js',
+  './js/game-core.js',
+  './js/game-check.js',
+  './js/game-share.js',
+  './js/game-app.js',
   './js/dlt-shared.js',
   './js/dlt-sources.js',
   './js/dlt-core.js',
@@ -55,14 +61,17 @@ self.addEventListener('fetch', (ev) => {
   if (req.method !== 'GET') return;                       // /save-data 等写操作不拦截
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;        // 官网代理等跨域请求不拦截
-  if (url.pathname.startsWith('/dlt-api') || url.pathname.startsWith('/save-data')) return;
+  if (/^\/(dlt-api|save-data|ssq-api|save-ssq-data)(\/|$)/.test(url.pathname)) return;
 
   ev.respondWith(
     fetch(req)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          // 缓存键去掉查询参数（?v=… 等）：同一资源只保留一份副本，
+          // 避免每次发版都按新的 ?v= 再存一份，断网时也能用 ignoreSearch 命中。
+          const key = new Request(url.origin + url.pathname);
+          caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
         }
         return res;
       })

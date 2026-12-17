@@ -217,7 +217,7 @@ test('两页均已接入实验室脚本与入口', () => {
     assert.ok(html.includes('选号玩法实验室'), file + ' 标题未更新');
     assert.ok(html.indexOf('js/pick-lab-core.js') < html.indexOf('js/pick-lab.js'), file + ' 脚本顺序错误');
     assert.ok(html.indexOf('js/pick-lab.js') < html.indexOf(app), file + ' 实验室脚本应在 app 前');
-    const code = fs.readFileSync(path.join(ROOT, app), 'utf8');
+    const code = fs.readFileSync(path.join(ROOT, 'js/game-app.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, app), 'utf8');
     assert.ok(code.includes('initPickLab'), app + ' 未初始化实验室');
     assert.ok(code.includes('pickCheckResult'), app + ' 未使用独立对照区域');
     const lab = fs.readFileSync(path.join(ROOT, 'js/pick-lab.js'), 'utf8');

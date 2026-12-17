@@ -13,9 +13,11 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+// 通用实现在 js/game-app.js，各彩种页面差异在薄配置 js/{dlt,ssq}-app.js
+const sharedApp = read('js/game-app.js');
 const apps = {
-  '大乐透': read('js/dlt-app.js'),
-  '双色球': read('js/ssq-app.js')
+  '大乐透': sharedApp + '\n' + read('js/dlt-app.js'),
+  '双色球': sharedApp + '\n' + read('js/ssq-app.js')
 };
 
 for (const [name, code] of Object.entries(apps)) {
@@ -28,7 +30,8 @@ for (const [name, code] of Object.entries(apps)) {
       'file:// 分支应调用只读检查，而不是直接 return');
     assert.match(code, /已写入浏览器缓存，本地/);
     if (name === '大乐透') {
-      assert.match(code, /本地文件模式不能写回 data\.js/);
+      assert.match(code, /本地文件模式不能写回/);
+      assert.match(read('js/dlt-app.js'), /data\.js/);
     }
   });
 }

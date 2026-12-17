@@ -94,7 +94,7 @@ test('官网增量合并：本地缺最新一期时补 1 期并保持降序', as
 
 test('双色球 HTML / JS 按钮与数据源契约', () => {
   const html = fs.readFileSync(path.join(ROOT, '双色球历史数据分析.html'), 'utf8');
-  const app = fs.readFileSync(path.join(ROOT, 'js/ssq-app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'js/game-app.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'js/ssq-app.js'), 'utf8');
   const server = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   assert.match(html, /id="btnUpdate"[^>]*>在线更新</);
   assert.match(html, /id="btnSaveData"[^>]*>写入数据</);

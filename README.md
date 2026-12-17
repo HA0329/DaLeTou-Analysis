@@ -191,28 +191,35 @@ npm run lint           # 所有 JS 语法检查
 index.html                  旧链接跳转页
 css/styles.css              设计系统：亮暗主题、响应式、号码球、面板、弹窗
 
-js/dlt-shared.js            大乐透通用工具：格式化、转义、数据转换与校验、CSV、可复现随机
+js/game-rules.js            单一规则源：双彩种号码范围、奖级奖金、开奖时间、和值/预测/分享图/数据文件参数
+js/game-shared.js           通用工具与规则驱动接口：格式化、转义、校验、CSV、随机、开奖上下文
+js/game-core.js             通用统计引擎：computeAll / 预测 / 回测
+js/game-check.js            通用中奖查询（由规则决定奖级与固定奖）
+js/game-share.js            通用 1080×1350 分享图渲染
+js/game-app.js              通用页面引擎：面板渲染、统计范围、在线更新、数据诊所、弹窗与交互
+
+js/dlt-shared.js            大乐透薄包装（game-shared + 大乐透规则）
 js/dlt-sources.js           大乐透数据源适配：新浪 / 官网 / 中彩网 / JSONP / 浏览器兜底
-js/dlt-core.js              大乐透统计引擎：computeAll / 预测 / 回测
-js/dlt-charts.js            轻量 Canvas 图表：柱状 / 折线 / 热力图，DPR 适配与 tooltip
-js/dlt-check.js             大乐透中奖查询（2026 新规 7 奖级）
-js/dlt-share.js             大乐透 1080×1350 分享图
-js/dlt-app.js               大乐透渲染与交互、全局范围、在线更新、数据诊所
+js/dlt-core.js              大乐透薄包装（game-core）
+js/dlt-charts.js            轻量 Canvas 图表：柱状 / 折线 / 热力图，DPR 适配与 tooltip（两页共用）
+js/dlt-check.js             大乐透薄包装（game-check，2026 新规 7 奖级）
+js/dlt-share.js             大乐透薄包装（game-share）
+js/dlt-app.js               大乐透页面配置：数据文件、接口地址、文案、后区专项面板
 js/pick-lab-core.js         选号玩法实验室纯计算：固定号 + 随机补号、复式 / 胆拖 / 预算、抽样、去重
 js/pick-lab.js              选号玩法实验室 UI：固定号 + 随机补号 → 一张复式/胆拖号码（两页共用）
 
-js/ssq-shared.js            双色球规则常量、奖级、输入解析、数据校验
+js/ssq-shared.js            双色球薄包装（game-shared + 双色球规则，含福运奖）
 js/ssq-sources.js           双色球在线数据源：福彩官网字段映射 / 新浪 JSONP / 增量合并
-js/ssq-core.js              双色球统计引擎：computeAll / 预测 / 回测
-js/ssq-check.js             双色球中奖查询（6 常规奖级 + 福运奖，支持复式）
-js/ssq-share.js             双色球 1080×1350 分享图
-js/ssq-app.js               双色球渲染与交互、在线更新、写入数据、数据诊所
+js/ssq-core.js              双色球薄包装（game-core）
+js/ssq-check.js             双色球薄包装（game-check，6 常规奖级 + 福运奖）
+js/ssq-share.js             双色球薄包装（game-share）
+js/ssq-app.js               双色球页面配置：数据文件、接口地址、文案
 
 data.js                     大乐透历史开奖数据（自动生成，格式 v3）
 ssq-data.js                 双色球历史开奖数据（自动生成，SSQ_RAW_DATA + META）
 latest.json                 双彩种轻量版本清单（本地 file:// 只读检查用）
 update.js                   大乐透命令行更新入口（多源、增量、浏览器兜底）
-update-ssq.js               双色球命令行更新入口（新浪）
+update-ssq.js               双色球命令行更新入口（复用 ssq-sources 新浪适配器 / ssq-shared 校验与写文件）
 server.js                   本地服务器：静态资源 + 体彩/福彩官网代理 + data.js/ssq-data.js 写回 + 可选定时更新
 tools/write-latest.js       从 data.js / ssq-data.js 生成 latest.json
 tools/zhcw-browser-fetch.js Playwright 抓取器（仅 CI / 本地兜底安装）
@@ -277,11 +284,13 @@ var SSQ_DATA_META = {
 ### 脚本加载顺序
 
 ```text
-大乐透：data.js → dlt-shared.js → dlt-sources.js → dlt-core.js → dlt-charts.js
-        → dlt-check.js → dlt-share.js → dlt-app.js
+大乐透：data.js → game-rules → game-shared → dlt-shared → dlt-sources → game-core → dlt-core
+        → dlt-charts → pick-lab-core → pick-lab → game-check → dlt-check → game-share → dlt-share
+        → game-app → dlt-app
 
-双色球：ssq-data.js → ssq-shared.js → ssq-core.js → dlt-charts.js
-        → ssq-check.js → ssq-share.js → ssq-app.js
+双色球：ssq-data.js → game-rules → game-shared → ssq-shared → ssq-sources → game-core → ssq-core
+        → dlt-charts → pick-lab-core → pick-lab → game-check → ssq-check → game-share → ssq-share
+        → game-app → ssq-app
 ```
 
 `test/dom-contract.test.js` 与 `test/ssq-dom.test.js` 会锁定顺序与依赖关系。
@@ -289,7 +298,7 @@ var SSQ_DATA_META = {
 ### 新增面板
 
 1. HTML 加 `<section class="panel" id="xxx" data-sec="xxx">` 与导航 `<a href="#xxx" data-sec="xxx">`
-2. 大乐透在 `dlt-app.js`、双色球在 `ssq-app.js` 的 `renderAll()` 里加 `buildXxx()`
+2. 在 `js/game-app.js` 的 `renderAll()` 里加 `buildXxx()`（双彩种共用；仅某一彩种才有的面板用配置开关/元素是否存在来守卫）
 3. 契约测试会校验 id / 锚点一一对应、canvas 是否有 `.chart-tip`
 
 ### 新增图表
@@ -307,7 +316,7 @@ Charts.register(canvas, () => Charts.bar(canvas, { ... }));
 
 ### 新增数据源
 
-大乐透在 `js/dlt-sources.js` 里实现 `{ id, name, fetchPage(page, opts) }` 并加入 `SOURCE_ORDER`；返回统一的 `{ total, list }`，映射成 `[期号, 日期, 前区, 后区, 奖池, 销量, 公告]` 后交给 `Shared.assertRows` 校验。双色球页面在线源在 `js/ssq-sources.js`，含福彩官网字段映射、新浪彩票 JSONP 与增量合并；命令行抓取仍在 `update-ssq.js`，写入前同样走 `SsqShared.assertRows`。
+大乐透在 `js/dlt-sources.js` 里实现 `{ id, name, fetchPage(page, opts) }` 并加入 `SOURCE_ORDER`；返回统一的 `{ total, list }`，映射成 `[期号, 日期, 前区, 后区, 奖池, 销量, 公告]` 后交给 `Shared.assertRows` 校验。双色球页面在线源在 `js/ssq-sources.js`，含福彩官网字段映射、新浪彩票 JSONP 与增量合并；命令行 `update-ssq.js` 复用同一适配器与 `SsqShared.assertRows` / `dataFileContent`，不再另写一份抓取与校验。
 
 ---
 
@@ -352,7 +361,14 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 
 ## 版本
 
-### v1.7.6（本次）
+### v2.1.0（本次）
+
+- 双彩种实现合并：新增单一规则源 `js/game-rules.js` + 通用 `game-shared / game-core / game-check / game-share / game-app`，`dlt-*` / `ssq-*` 变为薄包装或页面配置；`update-ssq.js` 复用共享校验与新浪适配器
+- 选号实验室改为骨架一次构建 + 局部更新，页签与弹窗补齐键盘操作和焦点管理，超 40 注的对照结果默认折叠
+- 动态字段统一转义、硬编码号码参数改由规则推导、内联样式迁移为工具类；新增双色球冒烟测试与版本一致性测试
+- 统一版本号 2.1.0 / 缓存 `dlt-cache-v2.1.0`，新增 `npm run stamp` / `npm run verify:version`
+
+### v1.7.6
 
 - 修复数据更新后 GitHub Pages 不部署的问题：`update-data.yml` / `update-ssq-data.yml` 推送数据后显式触发 `pages.yml`，不再依赖会被 `GITHUB_TOKEN` 静默忽略的 push 事件
 - `pages.yml` 增加每天北京时间 00:30 的兜底部署；即使某次显式触发失败，线上最多延迟一天也会追上最新数据

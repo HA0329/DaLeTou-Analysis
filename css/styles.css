@@ -974,3 +974,37 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
   .tb-actions{gap:4px;}
   .range-pick select{max-width:70px;}
 }
+
+/* ---------- 工具类（替代 JS / 页面中的内联样式，v2.1.0） ---------- */
+.load-error{padding:20px;color:#c0392b;}
+.sep-bar{margin:0 3px;color:var(--muted);}
+.sep-bar-tight{margin:0 2px;color:var(--muted);}
+.fw6{font-weight:600;}
+.fs11{font-size:11px;}
+.fs12{font-size:12px;}
+.fs13{font-size:13px;}
+.fs14{font-size:14px;}
+.fs15{font-size:15px;}
+.mt10{margin-top:10px;}
+.mt12{margin-top:12px;}
+.mt14{margin-top:14px;}
+.mt16{margin-top:16px;}
+.dim-color{color:var(--muted);}
+.red-t{color:var(--red);}
+.cursor-pointer{cursor:pointer;}
+.tl-left{text-align:left;}
+.table-head-row{background:var(--table-head);}
+.rec-issue{font-weight:600;color:var(--blue);text-decoration:underline dotted;}
+.ck-box-top{margin-top:10px;}
+.pick-more{text-align:center;margin-top:6px;}
+.lab-result-total{font-size:14px;color:var(--ink);font-weight:700;}
+.modal-note{margin:0 0 10px;font-size:13.5px;color:var(--muted);line-height:1.8;}
+.share-preview{width:220px;max-width:100%;display:block;border-radius:10px;border:1px solid var(--line);}
+.mt8{margin-top:8px;}
+.sw1{background:#2f6fd6;}
+.sw2{background:#7fa4e0;}
+.sw3{background:#c9dbf5;}
+.sw4{background:#f2f4f8;}
+.sw5{background:#f4b1b1;}
+.sw6{background:#e55d5d;}
+.sw7{background:#c22a2a;}

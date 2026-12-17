@@ -30,7 +30,7 @@ function bootPage(opts) {
   // timerScale：把 800ms/1600ms 退避压缩为 80ms/160ms，避免拖慢测试
   const env = createSandbox(Object.assign({ rawData, location: PAGES_LOCATION, realTimers: true, timerScale: 0.1 }, opts));
   vm.createContext(env.sandbox);
-  ['js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;

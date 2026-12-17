@@ -9,7 +9,7 @@
 <title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=2.0.2">
+<link rel="stylesheet" href="css/styles.css?v=2.1.0">
 </head>
 <body>
 
@@ -110,7 +110,7 @@
       <div class="latest" id="latestDraw"></div>
       <div class="latest-extra" id="latestExtra"></div>
       <div class="stale-note" id="staleNote" hidden></div>
-      <h3 style="margin-top:16px;">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
+      <h3 class="mt16">🏆 开奖公告（本期各奖级中奖注数与单注奖金）</h3>
       <div id="latestAnnounce"></div>
       <p class="rules-note">数据来源：中国体育彩票官网开奖公告（日常同步：新浪彩票公开数据）；奖池为当期开奖后滚存金额，也是下一期开奖前奖池。开奖时间为每周一、三、六 21:25（当日 21:00 停售）。</p>
     </div>
@@ -136,7 +136,7 @@
         </div>
       </div>
       <div id="ckResult"></div>
-      <h3 style="margin-top:16px;">🕘 最近查询</h3>
+      <h3 class="mt16">🕘 最近查询</h3>
       <div id="ckHistory"></div>
     </div>
   </section>
@@ -169,7 +169,7 @@
     <div class="panel-head"><h2>💰 奖池与销量走势</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
       <div class="cards" id="poolCards"></div>
-      <div class="chart-box" style="margin-top:14px;"><canvas id="chartPool" height="280"></canvas><div class="chart-tip"></div></div>
+      <div class="chart-box mt14"><canvas id="chartPool" height="280"></canvas><div class="chart-tip"></div></div>
       <div class="chart-grid">
         <div class="chart-box"><h3>奖池档位分布（每 1 亿一档）</h3><canvas id="chartPoolHist" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="chart-box"><h3>销量走势（亿元）</h3><canvas id="chartSales" height="230"></canvas><div class="chart-tip"></div></div>
@@ -346,9 +346,9 @@
       <div class="heat-box"><canvas id="heatCooccur"></canvas><div class="chart-tip"></div></div>
       <div class="heat-legend">
         <span>低于期望</span>
-        <i style="background:#2f6fd6"></i><i style="background:#7fa4e0"></i><i style="background:#c9dbf5"></i>
-        <i style="background:#f2f4f8"></i>
-        <i style="background:#f4b1b1"></i><i style="background:#e55d5d"></i><i style="background:#c22a2a"></i>
+        <i class="sw1"></i><i class="sw2"></i><i class="sw3"></i>
+        <i class="sw4"></i>
+        <i class="sw5"></i><i class="sw6"></i><i class="sw7"></i>
         <span>高于期望</span>
         <span class="heat-note">（格内数字只标注显著偏离期望的号码对）</span>
       </div>
@@ -460,7 +460,7 @@
             </select>
           </label>
           <button class="btn btn-ghost" id="btnBtSeed" title="换一组固定种子重新回测，检验结果稳健性（换种子后结果仍可复现）">🔁 换一组种子</button>
-          <span id="btSeedLabel" style="color:var(--muted);"></span>
+          <span id="btSeedLabel" class="dim-color"></span>
         </div>
         <div class="chart-box"><h3>各方法中奖率（≥七等奖）对比 · 灰色柱为纯随机基准</h3><canvas id="btChart" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="table-wrap"><table id="btTable"></table></div>
@@ -481,7 +481,7 @@
           <option value="0">全部显示</option>
         </select>
         <button class="btn btn-ghost" id="btnPrev">◀ 上一页</button>
-        <span id="pageInfo" style="color:var(--muted);"></span>
+        <span id="pageInfo" class="dim-color"></span>
         <button class="btn btn-ghost" id="btnNext">下一页 ▶</button>
         <button class="btn btn-ghost" id="btnExportCSV" title="导出当前全部开奖记录为 CSV 文件">⬇ 导出CSV</button>
       </div>
@@ -493,8 +493,8 @@
   <section class="panel" id="donate" data-sec="donate">
     <div class="panel-head"><h2>☕ 赞赏支持</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
-      <p style="margin:0 0 10px; font-size:13.5px; color:var(--muted); line-height:1.8;">如果这个工具对你有帮助，欢迎扫码赞赏支持一下作者。完全自愿，不赞赏也不影响任何功能使用 😊</p>
-      <img src="赞赏码.jpg" alt="赞赏码" loading="lazy" style="width:220px; max-width:100%; display:block; border-radius:10px; border:1px solid var(--line);">
+      <p class="modal-note">如果这个工具对你有帮助，欢迎扫码赞赏支持一下作者。完全自愿，不赞赏也不影响任何功能使用 😊</p>
+      <img src="赞赏码.jpg" alt="赞赏码" loading="lazy" class="share-preview">
     </div>
   </section>
 </main>
@@ -545,19 +545,25 @@
 
 <footer>
   <b>⚠️ 免责声明：</b>本页面为历史开奖数据的统计展示，仅供学习与娱乐参考。彩票开奖为独立随机事件，任何号码组合的中奖概率均相同，历史频率、遗漏等指标不构成对未来的预测，请理性购彩、量力而行。
-  <p style="margin-top:10px;">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
-  <p style="margin-top:8px;">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
+  <p class="mt10">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
+  <p class="mt8">⌁ 开源地址：<a href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">github.com/HA0329/DaLeTou-Analysis</a> · 数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
-<script defer src="data.js"></script>
-<script defer src="js/dlt-shared.js"></script>
-<script defer src="js/dlt-sources.js"></script>
-<script defer src="js/dlt-core.js"></script>
-<script defer src="js/dlt-charts.js"></script>
-<script defer src="js/pick-lab-core.js?v=2.0.2"></script>
-<script defer src="js/pick-lab.js?v=2.0.2"></script>
-<script defer src="js/dlt-check.js"></script>
-<script defer src="js/dlt-share.js"></script>
-<script defer src="js/dlt-app.js?v=2.0.2"></script>
+<script defer src="data.js?v=2.1.0"></script>
+<script defer src="js/game-rules.js?v=2.1.0"></script>
+<script defer src="js/game-shared.js?v=2.1.0"></script>
+<script defer src="js/dlt-shared.js?v=2.1.0"></script>
+<script defer src="js/dlt-sources.js?v=2.1.0"></script>
+<script defer src="js/game-core.js?v=2.1.0"></script>
+<script defer src="js/dlt-core.js?v=2.1.0"></script>
+<script defer src="js/dlt-charts.js?v=2.1.0"></script>
+<script defer src="js/pick-lab-core.js?v=2.1.0"></script>
+<script defer src="js/pick-lab.js?v=2.1.0"></script>
+<script defer src="js/game-check.js?v=2.1.0"></script>
+<script defer src="js/dlt-check.js?v=2.1.0"></script>
+<script defer src="js/game-share.js?v=2.1.0"></script>
+<script defer src="js/dlt-share.js?v=2.1.0"></script>
+<script defer src="js/game-app.js?v=2.1.0"></script>
+<script defer src="js/dlt-app.js?v=2.1.0"></script>
 </body>
 </html>

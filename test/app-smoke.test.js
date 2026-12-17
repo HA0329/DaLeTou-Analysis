@@ -20,7 +20,7 @@ const rawData = Shared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'data.j
 function bootPage(opts) {
   const env = createSandbox(Object.assign({ rawData }, opts));
   vm.createContext(env.sandbox);
-  ['js/dlt-shared.js', 'js/dlt-sources.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/dlt-check.js', 'js/dlt-share.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;

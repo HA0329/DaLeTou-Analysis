@@ -50,14 +50,6 @@
     var bLabel = backCfg.label || '后区';
     var maxTickets = Number(cfg.maxTickets) || 500;
 
-    (function syncPageHint() {
-      if (typeof document === 'undefined') return;
-      var hint = document.querySelector('#pick .hint');
-      if (hint) {
-        hint.textContent = '先选固定号，再填随机补几个；6+3、6+4 等几加几都能在「生成规格」里直接设置。例：' + fLabel + '固定 01 02 + 随机补 4 个，' + bLabel + '固定 01 02 + 随机补 2 个，得到 6+4 的复式号码；胆拖和预算同理。所有玩法仅为模拟娱乐，不提高单注中奖概率。';
-      }
-    })();
-
     var state = {
       mode: 'compound',
       fixed: { front: [], back: [] },
@@ -119,61 +111,6 @@
       state.last = null;
       state.lastSignature = null;
       if (had && opts.onInvalidate) opts.onInvalidate();
-    }
-
-    function captureFocus() {
-      if (typeof document === 'undefined') return null;
-      var el = document.activeElement;
-      if (!el || !rootEl.contains(el)) return null;
-      var action = el.getAttribute && el.getAttribute('data-action');
-      if (action === 'num' || action === 'chip') {
-        return {
-          action: action,
-          zone: el.getAttribute('data-zone') || '',
-          num: el.getAttribute('data-num') || ''
-        };
-      }
-      if (action === 'mode') {
-        return { action: action, mode: el.getAttribute('data-mode') || '' };
-      }
-      if (['fill', 'total', 'budget', 'strategy', 'autofill', 'generate', 'clear'].indexOf(action) < 0) return null;
-      var start = null;
-      var end = null;
-      try {
-        start = el.selectionStart;
-        end = el.selectionEnd;
-      } catch (e) { /* 某些 input 类型不支持 selection */ }
-      return {
-        action: action,
-        zone: el.getAttribute('data-zone') || '',
-        start: start,
-        end: end
-      };
-    }
-
-    function restoreFocus(token) {
-      if (!token) return;
-      var selector;
-      if (token.action === 'num' || token.action === 'chip') {
-        selector = '[data-action="' + token.action + '"][data-zone="' + token.zone + '"][data-num="' + token.num + '"]';
-      } else if (token.action === 'mode') {
-        selector = '[data-action="mode"][data-mode="' + token.mode + '"]';
-      } else {
-        selector = '[data-action="' + token.action + '"]' + (token.zone ? '[data-zone="' + token.zone + '"]' : '');
-      }
-      var el = rootEl.querySelector(selector);
-      if (!el && token.action === 'chip') {
-        el = rootEl.querySelector('[data-action="num"][data-zone="' + token.zone + '"][data-num="' + token.num + '"]');
-      }
-      if (!el) return;
-      try {
-        el.focus({ preventScroll: true });
-      } catch (e) {
-        try { el.focus(); } catch (e2) { /* 焦点恢复失败时保持当前页面位置 */ }
-      }
-      if (token.start != null && el.setSelectionRange) {
-        try { el.setSelectionRange(token.start, token.end == null ? token.start : token.end); } catch (e3) { /* number input 不支持选区 */ }
-      }
     }
 
     function clampFill(zone) {
@@ -346,21 +283,21 @@
       var p = state.last.plan;
       var s = state.last.set;
       var head = '<div class="lab-result-head"><b>' + esc(modeLabel(state.last.mode)) + '号码</b>' +
-        '<span style="font-size:14px;color:var(--ink);font-weight:700;">' + p.totalFront + '+' + p.totalBack + ' · ' + p.notes + ' 注 · ' + p.cost + ' 元</span></div>';
+        '<span class="lab-result-total">' + p.totalFront + '+' + p.totalBack + ' · ' + p.notes + ' 注 · ' + p.cost + ' 元</span></div>';
       var body;
       if (state.last.mode === 'dantuo') {
         body = '<div class="pick-note lab-note"><span class="idx">胆码</span>' +
           s.fixed.front.map(function (n) { return ball(n, 'f'); }).join('') +
-          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          '<span class="sep-bar">|</span>' +
           s.fixed.back.map(function (n) { return ball(n, 'b'); }).join('') + '</div>' +
           '<div class="pick-note lab-note"><span class="idx">拖码</span>' +
           (s.fill.front.length ? s.fill.front.map(function (n) { return ball(n, 'f'); }).join('') : '<span class="hint">—</span>') +
-          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          '<span class="sep-bar">|</span>' +
           (s.fill.back.length ? s.fill.back.map(function (n) { return ball(n, 'b'); }).join('') : '<span class="hint">—</span>') + '</div>';
       } else {
         body = '<div class="pick-note lab-note"><span class="idx">号码</span>' +
           s.front.map(function (n) { return ball(n, 'f'); }).join('') +
-          '<span style="margin:0 3px;color:var(--muted);">|</span>' +
+          '<span class="sep-bar">|</span>' +
           s.back.map(function (n) { return ball(n, 'b'); }).join('') + '</div>';
       }
       var detail = '<div class="hint">' +
@@ -377,7 +314,10 @@
         var skip = skipAction === 'fill' && skipZone === zone;
         var fill = rootEl.querySelector('input[data-action="fill"][data-zone="' + zone + '"]');
         var total = rootEl.querySelector('input[data-action="total"][data-zone="' + zone + '"]');
-        if (fill && !skip) fill.value = String(state.fill[zone]);
+        if (fill) {
+          if (!skip) fill.value = String(state.fill[zone]);
+          if (fill.setAttribute) fill.setAttribute('max', String(maxFillOf(zone)));
+        }
         if (total && !(skipAction === 'total' && skipZone === zone)) total.value = String(fixedOf(zone).length + state.fill[zone]);
       });
       var budget = rootEl.querySelector('input[data-action="budget"]');
@@ -391,41 +331,106 @@
         summary.textContent = headline(p);
         summary.className = 'lab-summary' + (p.valid ? '' : ' invalid');
       }
-      var lines = rootEl.querySelector('.lab-summary-lines');
-      if (lines) {
-        lines.innerHTML = summaryText(p).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join('');
+      if (els && els.lines) {
+        els.lines.innerHTML = summaryText(p).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join('');
       }
       ['front', 'back'].forEach(function (zone) {
         var meta = rootEl.querySelector('.lab-zone[data-zone="' + zone + '"] .lab-zone-meta');
         if (meta) meta.textContent = zoneMetaText(zone);
       });
-      var result = rootEl.querySelector('.lab-result');
-      if (result && state.last && signature() !== state.lastSignature) {
+      if (els && els.result && state.last && signature() !== state.lastSignature) {
         clearLast();
-        result.innerHTML = '<div class="lab-empty"><strong>参数已修改</strong><span>请重新生成号码。</span></div>';
+        els.result.innerHTML = '<div class="lab-empty"><strong>参数已修改</strong><span>请重新生成号码。</span></div>';
       }
     }
 
-    function render() {
-      var focus = captureFocus();
+    // 骨架只构建一次；之后固定号、模式、输入变化都只更新对应片段（不重建整页、不丢焦点）
+    var els = null;
+
+    function buildSkeleton() {
+      var tabs = ['compound', 'dantuo', 'budget'].map(function (m) {
+        return '<button type="button" id="labTab-' + m + '" data-action="mode" data-mode="' + m + '" class="lab-mode" role="tab" aria-controls="labPanel" aria-selected="false" tabindex="-1">' + modeLabel(m) + '</button>';
+      }).join('');
+      rootEl.innerHTML =
+        '<div class="lab-card">' +
+          '<div class="lab-head"><div><div class="lab-kicker">选号工作台</div><h3 class="lab-heading"></h3>' +
+            '<p class="lab-intro"></p></div>' +
+            '<div class="lab-mode-note"></div></div>' +
+          '<div class="lab-modes" role="tablist" aria-label="选号买法">' + tabs + '</div>' +
+          '<div class="lab-panel" id="labPanel" role="tabpanel" aria-labelledby="labTab-compound">' +
+            '<div class="lab-zones"></div>' +
+            '<div class="lab-spec-slot"></div>' +
+            '<div class="lab-controls"></div>' +
+            '<div class="lab-summary-lines" aria-live="polite"></div>' +
+            '<div class="lab-result" aria-live="polite"></div>' +
+            '<div class="lab-disclaimer">⚠️ 仅用于模拟选号与娱乐；固定号、随机补号、复式、胆拖、预算都只改变组合数量，不改变单注中奖概率，请理性参与。单次最多生成 ' + maxTickets + ' 注；超过时会提示减少补号或改用预算。</div>' +
+          '</div>' +
+        '</div>';
+      els = {
+        heading: rootEl.querySelector('.lab-heading'),
+        intro: rootEl.querySelector('.lab-intro'),
+        note: rootEl.querySelector('.lab-mode-note'),
+        panel: rootEl.querySelector('.lab-panel'),
+        zones: rootEl.querySelector('.lab-zones'),
+        spec: rootEl.querySelector('.lab-spec-slot'),
+        controls: rootEl.querySelector('.lab-controls'),
+        lines: rootEl.querySelector('.lab-summary-lines'),
+        result: rootEl.querySelector('.lab-result')
+      };
+    }
+
+    function updateTexts() {
+      if (!els) return;
+      els.heading.textContent = headingText();
+      els.intro.textContent = introText();
+      els.note.textContent = hintForMode();
+      var tabs = rootEl.querySelectorAll('[data-action="mode"]');
+      for (var i = 0; i < tabs.length; i++) {
+        var m = tabs[i].getAttribute('data-mode');
+        var on = m === state.mode;
+        tabs[i].classList.toggle('active', on);
+        tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        tabs[i].setAttribute('tabindex', on ? '0' : '-1');
+        if (on && els.panel) els.panel.setAttribute('aria-labelledby', 'labTab-' + m);
+      }
+    }
+
+    function updateResult() {
+      if (!els) return;
+      if (state.last && signature() === state.lastSignature) {
+        els.result.innerHTML = resultHtml();
+      } else if (!state.last) {
+        els.result.innerHTML = '';
+      }
+    }
+
+    // 结构（买法相关）：标题、模式页签、号码网格、生成规格、控件
+    function renderStructure() {
+      if (!els) buildSkeleton();
       var p = plan();
-      var html = '<div class="lab-card">' +
-        '<div class="lab-head"><div><div class="lab-kicker">选号工作台</div><h3>' + esc(headingText()) + '</h3>' +
-          '<p>' + esc(introText()) + '</p></div>' +
-          '<div class="lab-mode-note">' + esc(hintForMode()) + '</div></div>' +
-        '<div class="lab-modes" role="tablist" aria-label="选号买法">' +
-          ['compound', 'dantuo', 'budget'].map(function (m) {
-            return '<button type="button" data-action="mode" data-mode="' + m + '" class="lab-mode' + (state.mode === m ? ' active' : '') + '" role="tab" aria-selected="' + (state.mode === m ? 'true' : 'false') + '">' + modeLabel(m) + '</button>';
-          }).join('') + '</div>' +
-        '<div class="lab-zones">' + zoneHtml('front') + zoneHtml('back') + '</div>' +
-        specHtml() +
-        '<div class="lab-controls">' + controlsHtml(p) + '</div>' +
-        '<div class="lab-summary-lines">' + summaryText(p).map(function (line) { return '<span>' + esc(line) + '</span>'; }).join('') + '</div>' +
-        '<div class="lab-result" aria-live="polite">' + resultHtml() + '</div>' +
-        '<div class="lab-disclaimer">⚠️ 仅用于模拟选号与娱乐；固定号、随机补号、复式、胆拖、预算都只改变组合数量，不改变单注中奖概率，请理性参与。单次最多生成 ' + maxTickets + ' 注；超过时会提示减少补号或改用预算。</div>' +
-      '</div>';
-      rootEl.innerHTML = html;
-      restoreFocus(focus);
+      els.zones.innerHTML = zoneHtml('front') + zoneHtml('back');
+      els.spec.innerHTML = specHtml();
+      els.controls.innerHTML = controlsHtml(p);
+      updateTexts();
+      refreshComputed();
+    }
+
+    // 局部更新：只重建号码网格与生成规格（固定号 / 清空时）
+    function renderGrid() {
+      if (!els) { renderStructure(); return; }
+      els.zones.innerHTML = zoneHtml('front') + zoneHtml('back');
+      els.spec.innerHTML = specHtml();
+      updateTexts();
+      syncControlValues();
+      refreshComputed();
+    }
+
+    function focusNum(zone, n) {
+      if (typeof document === 'undefined') return;
+      var el = rootEl.querySelector('[data-action="num"][data-zone="' + zone + '"][data-num="' + n + '"]');
+      if (el && el.focus) {
+        try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* 忽略 */ } }
+      }
     }
 
     function onFixed(zone, n) {
@@ -447,7 +452,8 @@
       fixed.sort(function (a, b) { return a - b; });
       applyAutoFill(zone);
       clearLast();
-      render();
+      renderGrid();
+      focusNum(zone, n);
     }
 
     function applyFill(zone, value) {
@@ -483,6 +489,16 @@
       refreshComputed();
     }
 
+    function resetAll() {
+      state.fixed = { front: [], back: [] };
+      state.fill = { front: 0, back: 0 };
+      state.autoFill = { front: true, back: true };
+      clearLast();
+      if (!els) { renderStructure(); return; }
+      renderGrid();
+      updateResult();
+    }
+
     function applyBudget(value) {
       var v = Number(value);
       state.budget = isFinite(v) ? Math.max(2, Math.min(10000, v)) : 2;
@@ -501,7 +517,9 @@
         return;
       }
       clearLast();
-      render();
+      if (!els) { renderStructure(); return; }
+      syncControlValues();
+      refreshComputed();
       if (opts.toast) opts.toast('已补到最少 ' + fNeed + '+' + bNeed + '，可继续增加补号', true);
     }
 
@@ -534,7 +552,7 @@
         clampFill(zone);
       });
       clearLast();
-      render();
+      renderStructure();
       if (cleared.length && opts.toast) {
         opts.toast('已切换胆拖；' + cleared.join('、') + ' 因没有拖码位置已清空', false);
       }
@@ -572,7 +590,8 @@
         plan: res.plan
       };
       state.lastSignature = signature();
-      render();
+      updateResult();
+      refreshComputed();
       if (opts.onGenerate) {
         opts.onGenerate(res.tickets, {
           label: label,
@@ -608,13 +627,7 @@
       if (modeEl) { switchMode(modeEl.getAttribute('data-mode')); return; }
       if (closestAction(t, rootEl, 'autofill')) { autoMinFill(); return; }
       if (closestAction(t, rootEl, 'generate')) { generate(); return; }
-      if (closestAction(t, rootEl, 'clear')) {
-        state.fixed = { front: [], back: [] };
-        state.fill = { front: 0, back: 0 };
-        state.autoFill = { front: true, back: true };
-        clearLast();
-        render();
-      }
+      if (closestAction(t, rootEl, 'clear')) resetAll();
     });
 
     rootEl.addEventListener('input', function (ev) {
@@ -639,27 +652,40 @@
     });
 
     rootEl.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Enter') return;
       var t = ev.target;
       var action = t && t.getAttribute && t.getAttribute('data-action');
+      // 页签键盘操作：←/→/Home/End 切换买法（WAI-ARIA Tabs 模式）
+      if (action === 'mode' && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End')) {
+        ev.preventDefault();
+        var order = ['compound', 'dantuo', 'budget'];
+        var cur = order.indexOf(state.mode);
+        var nxt = ev.key === 'Home' ? 0 : ev.key === 'End' ? order.length - 1
+          : (cur + (ev.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
+        var targetMode = order[nxt];
+        if (targetMode !== state.mode) switchMode(targetMode);
+        if (state.mode === targetMode) {
+          var targetBtn = rootEl.querySelector('[data-action="mode"][data-mode="' + targetMode + '"]');
+          if (targetBtn && targetBtn.focus) {
+            try { targetBtn.focus({ preventScroll: true }); } catch (e) { try { targetBtn.focus(); } catch (e2) { /* 忽略 */ } }
+          }
+        }
+        return;
+      }
+      if (ev.key !== 'Enter') return;
       if (action === 'fill' || action === 'total' || action === 'budget') {
         ev.preventDefault();
         generate();
       }
     });
 
-    render();
+    renderStructure();
     return {
-      clear: function () {
-        state.fixed = { front: [], back: [] };
-        state.fill = { front: 0, back: 0 };
-        state.autoFill = { front: true, back: true };
-        clearLast();
-        render();
-      },
+      clear: function () { resetAll(); },
       clearResult: function () {
         clearLast();
-        render();
+        if (!els) { renderStructure(); return; }
+        updateResult();
+        refreshComputed();
       },
       getSelection: function () { return selection(); }
     };

@@ -1,0 +1,397 @@
+/*
+ * GameShared — 由 GameRules 规则生成的基础工具（浏览器 / Node 共用，零依赖）
+ *
+ * 大乐透 / 双色球曾经各有一份 300 多行的 shared 工具，除规则常量外 95% 是复制粘贴。
+ * 现在统一在这里由 create(game) 生成；js/dlt-shared.js 与 js/ssq-shared.js 只是薄包装，
+ * 保持 window.DltShared / window.SsqShared 与 require('../js/dlt-shared.js') 的旧接口不变。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.GameShared = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function create(G) {
+    var FRONT_MAX = G.front.max, BACK_MAX = G.back.max;
+    var FRONT_PICK = G.front.pick, BACK_PICK = G.back.pick;
+    var FRONT_MAX_PICK = G.front.maxPick, BACK_MAX_PICK = G.back.maxPick;
+    var DRAW_WEEKDAYS = G.draw.weekdays, DRAW_HOUR = G.draw.hour, DRAW_MINUTE = G.draw.minute;
+    var WEEKDAYS = G.weekdays;
+    var PREFIX = G.prize.prefix, BASE = G.prize.base;
+    var NAME = G.prize.name, COND = G.prize.cond;
+    var DF = G.dataFile;
+    var issueRe = new RegExp('^\\d{' + G.issueDigits + '}$');
+
+    // ---------- 奖级 ----------
+    function prizeLevelByHit(mF, mB) { return PREFIX[mF + '+' + mB] || 0; }
+
+    // 固定奖单注金额（一/二等奖为浮动奖金，返回 0）。
+    // upgraded 仅对大乐透的 8 亿升级档生效；双色球没有升级档，第二参传了也会忽略。
+    function prizeFixedMoney(level, upgraded) {
+      if (!(level >= G.prize.fixedFrom)) return 0;
+      if (G.fuyun && level === G.fuyun.level) return G.fuyun.base;
+      return upgraded && G.prize.up ? G.prize.up[level] : BASE[level];
+    }
+
+    // ---------- 数字 / 文本格式化 ----------
+    function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+    // HTML 转义：所有进入 innerHTML 的外部数据（官网奖级名、用户搜索词、期号等）都必须过一遍，
+    // 否则「🎯 中奖查询」的搜索框或官网返回字段可注入脚本（DOM-based XSS）。
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtPct(x) { return (x * 100).toFixed(2) + '%'; }
+    function fmtYi(n) { return (Number(n) / 100000000).toFixed(2) + ' 亿'; }
+    function fmtMoney(n) {
+      n = Number(n) || 0;
+      if (n <= 0) return '—';
+      if (n >= 100000000) return (n / 100000000).toFixed(2) + ' 亿元';
+      if (n >= 10000) return (n / 10000).toFixed(1) + ' 万元';
+      return n.toLocaleString('zh-CN') + ' 元';
+    }
+    function fmtNum(n) { return n ? Number(n).toLocaleString('zh-CN') : '—'; }
+
+    function fmtDate(d) {
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+    function weekdayName(dateStr) {
+      var d = new Date(String(dateStr).replace(/-/g, '/'));
+      return isNaN(d.getTime()) ? '' : WEEKDAYS[d.getDay()];
+    }
+
+    // ---------- 开奖时间推算 ----------
+    function isDrawDay(d) { return DRAW_WEEKDAYS.indexOf(d.getDay()) >= 0; }
+
+    // 下一次开奖（严格晚于 now）；now 省略则取当前时间
+    function nextDrawInfo(now) {
+      var base = now ? new Date(now) : new Date();
+      for (var i = 0; i < 8; i++) {
+        var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, DRAW_HOUR, DRAW_MINUTE, 0, 0);
+        if (isDrawDay(d) && d.getTime() > base.getTime()) {
+          return { time: d, label: fmtDate(d) + '（' + WEEKDAYS[d.getDay()] + '）' };
+        }
+      }
+      return null;
+    }
+
+    // 最近一次已到点的开奖（<= now）
+    function prevDrawInfo(now) {
+      var base = now ? new Date(now) : new Date();
+      for (var i = 0; i < 8; i++) {
+        var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i, DRAW_HOUR, DRAW_MINUTE, 0, 0);
+        if (isDrawDay(d) && d.getTime() <= base.getTime()) {
+          return { time: d, label: fmtDate(d) + '（' + WEEKDAYS[d.getDay()] + '）' };
+        }
+      }
+      return null;
+    }
+
+    // ---------- 最新一期 / 指定期次的统一上下文 ----------
+    // 奖池时点口径集中在此：开奖前奖池 = 上一期开奖后滚存；
+    // 开奖后奖池 = 下一期开奖前奖池。避免 hero / 概览 / 公告 / 中奖查询各算一套。
+    function findDrawIndex(rows, ref) {
+      if (!rows || !rows.length) return -1;
+      if (typeof ref === 'number') return ref >= 0 && ref < rows.length ? ref : -1;
+      var issue = ref && typeof ref === 'object' ? ref[0] : ref;
+      issue = String(issue == null ? '' : issue);
+      for (var i = 0; i < rows.length; i++) if (String(rows[i][0]) === issue) return i;
+      return -1;
+    }
+
+    function buildDrawContext(rows, ref, meta) {
+      var idx = findDrawIndex(rows, ref);
+      if (idx < 0) return null;
+      var draw = rows[idx];
+      var prev = idx + 1 < rows.length ? rows[idx + 1] : draw;
+      var afterPool = Number(draw[4]) || 0;
+      var prePool = Number(prev[4]);
+      if (!isFinite(prePool) || prePool <= 0) prePool = afterPool;
+      var issue = String(draw[0] == null ? '' : draw[0]);
+      var ctx = {
+        draw: draw, latest: draw, prev: prev,
+        issue: issue, date: draw[1],
+        nextIssue: /^\d+$/.test(issue) ? String(Number(issue) + 1) : '',
+        prePool: prePool, afterPool: afterPool,
+        sales: Number(draw[5]) || 0,
+        generatedAt: meta && meta.generatedAt ? meta.generatedAt : '',
+        fetchedAt: meta && meta.fetchedAt ? meta.fetchedAt : null
+      };
+      // 大乐透：2026 新规 + 奖池 ≥8 亿三至七等奖升级档
+      if (G.newRuleDate) {
+        var isNewRule = String(draw[1]) >= G.newRuleDate;
+        ctx.isNewRule = isNewRule;
+        ctx.upgraded = isNewRule && prePool >= G.upgradePool;
+        ctx.nextUpgraded = afterPool >= G.upgradePool;
+      }
+      // 双色球：特别规定期间的福运奖，是否执行以当期开奖公告是否列出「福运奖」为准
+      if (G.fuyun) {
+        var F = G.fuyun;
+        var prizes = Array.isArray(draw[6]) ? draw[6] : [];
+        var fuyun = prizes.some(function (p) { return String(p[0]).indexOf(F.name) >= 0; });
+        ctx.prizes = prizes;
+        ctx.fuyun = fuyun;
+        ctx.nextFuyun = fuyun ? afterPool >= F.stop : afterPool >= F.start;
+        ctx.fuyunReason = fuyun
+          ? (afterPool >= F.stop ? '本期已执行，开奖后奖池仍≥3亿元，下一期继续执行' : '本期已执行，但开奖后奖池<3亿元，下一期停止')
+          : (afterPool >= F.start ? '开奖后奖池≥15亿元，下一期启动' : '开奖后奖池<15亿元，下一期不启动');
+      }
+      return ctx;
+    }
+
+    function buildLatestContext(rows, meta) {
+      return buildDrawContext(rows, 0, meta);
+    }
+
+    // ---------- 可复现随机数（回测/模拟选号需要稳定的结果） ----------
+    // mulberry32：32 位种子 → [0,1) 均匀随机，速度快、周期足够统计使用
+    function mulberry32(seed) {
+      var a = (seed >>> 0) || 1;
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // 无放回均匀抽样（rng 省略时用 Math.random）
+    function sampleUniform(pool, k, rng) {
+      rng = rng || Math.random;
+      var items = pool.slice(), out = [];
+      while (out.length < k && items.length) {
+        var i = Math.floor(rng() * items.length);
+        out.push(items[i]);
+        items.splice(i, 1);
+      }
+      return out.sort(function (a, b) { return a - b; });
+    }
+
+    // 无放回加权抽样：weights 可为 {num: w} 或 function(num) → w
+    function sampleWeighted(pool, weights, k, rng) {
+      rng = rng || Math.random;
+      var items = pool.slice(), out = [];
+      var wOf = typeof weights === 'function' ? weights : function (n) { return weights[n]; };
+      while (out.length < k && items.length) {
+        var tot = 0, ws = [], i, w;
+        for (i = 0; i < items.length; i++) { w = Number(wOf(items[i])) || 0; ws.push(w); tot += w; }
+        var chosen = items.length - 1;
+        if (tot > 0) {
+          var r = rng() * tot, acc = 0;
+          for (i = 0; i < items.length; i++) { acc += ws[i]; if (r <= acc) { chosen = i; break; } }
+        } else {
+          chosen = Math.floor(rng() * items.length);
+        }
+        out.push(items[chosen]);
+        items.splice(chosen, 1);
+      }
+      return out.sort(function (a, b) { return a - b; });
+    }
+
+    // 组合数 C(n,k)
+    function comb(n, k) {
+      if (k < 0 || k > n || n < 0) return 0;
+      var r = 1;
+      for (var i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+      return Math.round(r);
+    }
+
+    // ---------- 数据行 ----------
+    // 紧凑行：[期号, 开奖日期, 前区/红球[], 后区/蓝球[], 奖池(开奖后滚存), 销量, 开奖公告[[奖级,注数,单注奖金],...]]
+
+    // 大乐透官网接口单条记录 → 紧凑行
+    function toRow(it) {
+      if (!it || !it.lotteryDrawResult) throw new Error('官网记录缺少开奖号码字段');
+      var nums = String(it.lotteryDrawResult).trim().split(/\s+/).filter(Boolean).map(Number);
+      if (nums.length !== FRONT_PICK + BACK_PICK) {
+        throw new Error('期号 ' + it.lotteryDrawNum + ' 开奖号码异常：' + it.lotteryDrawResult);
+      }
+      if (nums.some(function (n) { return !Number.isInteger(n); })) {
+        throw new Error('期号 ' + it.lotteryDrawNum + ' 开奖号码非整数：' + it.lotteryDrawResult);
+      }
+      var pool = Number(String(it.poolBalanceAfterdraw || '0').replace(/,/g, '')) || 0;
+      var sales = Number(String(it.totalSaleAmount || '').replace(/,/g, '')) || 0;
+      // 官网对「无人中奖」的奖级返回占位符（-1 / "---"），统一归一为 0
+      var toNum = function (v) {
+        var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      };
+      var prizes = (it.prizeLevelList || []).map(function (p) {
+        return [String(p.prizeLevel || ''), toNum(p.stakeCount), toNum(p.stakeAmountFormat) || toNum(p.stakeAmount)];
+      }).filter(function (p) { return p[0]; });
+      return [String(it.lotteryDrawNum), String(it.lotteryDrawTime), nums.slice(0, FRONT_PICK), nums.slice(FRONT_PICK), pool, sales, prizes];
+    }
+
+    // 全量校验：期号唯一、号码范围合法且升序、日期格式、奖池/销量/公告结构。
+    // 写入数据文件之前必须通过，避免坏数据破坏页面。
+    function assertRows(rows, opts) {
+      opts = opts || {};
+      if (!Array.isArray(rows)) throw new Error('数据不是数组');
+      var min = opts.min == null ? 1 : opts.min;
+      if (rows.length < min) throw new Error('数据异常：期数过少（' + rows.length + ' < ' + min + '）');
+      var seen = Object.create(null);
+      for (var idx = 0; idx < rows.length; idx++) {
+        var r = rows[idx];
+        if (!Array.isArray(r) || r.length < 4) throw new Error('第 ' + (idx + 1) + ' 行格式异常');
+        var issue = String(r[0]);
+        if (!issueRe.test(issue)) throw new Error('期号格式异常：' + r[0]);
+        if (seen[issue]) throw new Error('期号重复：' + issue);
+        seen[issue] = true;
+        if (!/^\d{4}-\d{2}-\d{2}/.test(String(r[1]))) throw new Error('开奖日期格式异常：' + issue + ' → ' + r[1]);
+        if (!Array.isArray(r[2]) || r[2].length !== FRONT_PICK) throw new Error(G.front.label + '异常：' + issue);
+        if (!Array.isArray(r[3]) || r[3].length !== BACK_PICK) throw new Error(G.back.label + '异常：' + issue);
+        var i, n;
+        for (i = 0; i < FRONT_PICK; i++) {
+          n = Number(r[2][i]);
+          if (!Number.isInteger(n) || n < 1 || n > FRONT_MAX || (i > 0 && n <= Number(r[2][i - 1]))) throw new Error(G.front.label + '异常：' + issue);
+        }
+        for (i = 0; i < BACK_PICK; i++) {
+          n = Number(r[3][i]);
+          if (!Number.isInteger(n) || n < 1 || n > BACK_MAX || (i > 0 && n <= Number(r[3][i - 1]))) throw new Error(G.back.label + '异常：' + issue);
+        }
+        if (r[4] !== undefined && r[4] !== null && (!Number.isFinite(Number(r[4])) || Number(r[4]) < 0)) throw new Error('奖池异常：' + issue);
+        if (r[5] !== undefined && r[5] !== null && (!Number.isFinite(Number(r[5])) || Number(r[5]) < 0)) throw new Error('销量异常：' + issue);
+        if (r[6] !== undefined && r[6] !== null) {
+          if (!Array.isArray(r[6])) throw new Error('公告异常：' + issue);
+          for (var p = 0; p < r[6].length; p++) {
+            var row = r[6][p];
+            if (!Array.isArray(row) || row.length < 3) throw new Error('公告条目异常：' + issue);
+            if (typeof row[0] !== 'string' || !row[0]) throw new Error('公告奖级异常：' + issue);
+            if (!Number.isInteger(Number(row[1])) || Number(row[1]) < 0) throw new Error('公告注数异常：' + issue);
+            if (!Number.isFinite(Number(row[2])) || Number(row[2]) < 0) throw new Error('公告奖金异常：' + issue);
+          }
+        }
+      }
+      // 期号须严格降序（最新在前）：统计、分页与增量更新都依赖这一前提
+      for (var q = 1; q < rows.length; q++) {
+        if (String(rows[q][0]) >= String(rows[q - 1][0])) {
+          throw new Error('期号未按降序排列：' + rows[q - 1][0] + ' → ' + rows[q][0]);
+        }
+      }
+      return true;
+    }
+
+    // 新数据（最新在前）+ 旧数据合并去重，按期号降序
+    function mergeRows(newRows, oldRows) {
+      var seen = Object.create(null), clean = [];
+      oldRows.forEach(function (r) { seen[String(r[0])] = true; });
+      // 先对 newRows 内部去重（官网偶发重复返回同一条记录），否则 assertRows 会因期号重复而拒绝写入
+      newRows.forEach(function (r) {
+        var k = String(r[0]);
+        if (seen[k]) return;
+        seen[k] = true;
+        clean.push(r);
+      });
+      var merged = clean.concat(oldRows);
+      merged.sort(function (a, b) { return String(b[0]) < String(a[0]) ? -1 : String(b[0]) > String(a[0]) ? 1 : 0; });
+      return merged;
+    }
+
+    // 生成数据文件内容（update.js 与 server.js 共用，保证两处输出完全一致）
+    function dataFileContent(rows, meta) {
+      meta = meta || {};
+      var latest = rows[0] || [];
+      var metaObj = {
+        version: DF.metaVersion,
+        generatedAt: meta.generatedAt || new Date().toISOString(),
+        source: meta.source || DF.defaultSource,
+        sourceName: meta.sourceName || DF.defaultSourceName,
+        count: rows.length,
+        latest: String(latest[0] || ''),
+        latestDate: String(latest[1] || '')
+      };
+      if (DF.hasDetailFrom) metaObj.detailFrom = meta.detailFrom || null;
+      return [
+        '// ' + DF.title + '（自动生成，请勿手动编辑）',
+        '// 数据来源：' + metaObj.sourceName + '；' + DF.formatNote,
+        '// ' + DF.rowNote,
+        '// 最新一期：第 ' + latest[0] + ' 期（' + latest[1] + '），共 ' + rows.length + ' 期',
+        'var ' + DF.rowsVar + ' = ' + JSON.stringify(rows) + ';',
+        'var ' + DF.metaVar + ' = ' + JSON.stringify(metaObj) + ';',
+        ''
+      ].join('\n');
+    }
+
+    // 从数据文件文本中取出 META（旧文件没有该变量时返回 null）
+    function parseDataMetaText(content) {
+      var m = String(content).match(new RegExp('var ' + DF.metaVar + ' = (\\{[\\s\\S]*?\\});'));
+      if (!m) return null;
+      try { return JSON.parse(m[1]); } catch (e) { return null; }
+    }
+
+    // 从数据文件文本中取出号码数组（括号匹配定位，不依赖分号/换行）
+    function parseDataFileText(content) {
+      var marker = 'var ' + DF.rowsVar + ' = ';
+      var start = String(content).indexOf(marker);
+      if (start < 0) throw new Error(DF.name + ' 中未找到 ' + DF.rowsVar + ' 标记');
+      var arrStart = start + marker.length;
+      var depth = 0, arrEnd = -1;
+      for (var i = arrStart; i < content.length; i++) {
+        var ch = content[i];
+        if (ch === '[') depth++;
+        else if (ch === ']') { depth--; if (depth === 0) { arrEnd = i; break; } }
+      }
+      if (arrEnd < 0) throw new Error(DF.name + ' 数据块不完整');
+      var parsed = JSON.parse(content.slice(arrStart, arrEnd + 1));
+      if (!Array.isArray(parsed)) throw new Error(DF.name + ' 数据块不是数组');
+      return parsed;
+    }
+
+    // ---------- 输入解析 ----------
+    // 解析用户输入的号码串（空格 / 逗号 / 顿号分隔）
+    function parseNumsInput(str, max, min, maxCount, label) {
+      var arr = String(str == null ? '' : str).trim().split(/[\s,，、]+/).filter(Boolean).map(function (x) {
+        var n = parseInt(x, 10);
+        if (isNaN(n) || n < 1 || n > max) throw new Error(label + '号码需在 1–' + max + ' 之间：' + x);
+        return n;
+      });
+      if (arr.length < min) throw new Error(label + '至少需要 ' + min + ' 个号码');
+      if (arr.length > maxCount) throw new Error(label + '号码太多（复式最多 ' + maxCount + ' 个）');
+      if (new Set(arr).size !== arr.length) throw new Error(label + '号码不能重复');
+      return arr.sort(function (a, b) { return a - b; });
+    }
+
+    // ---------- CSV ----------
+    function csvCell(v) {
+      var s = String(v == null ? '' : v);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function buildCsv(header, rows) {
+      var lines = [header.map(csvCell).join(',')];
+      rows.forEach(function (r) { lines.push(r.map(csvCell).join(',')); });
+      return '\ufeff' + lines.join('\r\n');   // BOM：Excel 正确识别 UTF-8
+    }
+
+    var api = {
+      GAME: G,
+      FRONT_MAX: FRONT_MAX, BACK_MAX: BACK_MAX,
+      FRONT_PICK: FRONT_PICK, BACK_PICK: BACK_PICK,
+      FRONT_MAX_PICK: FRONT_MAX_PICK, BACK_MAX_PICK: BACK_MAX_PICK,
+      DRAW_WEEKDAYS: DRAW_WEEKDAYS, WEEKDAYS: WEEKDAYS,
+      DRAW_HOUR: DRAW_HOUR, DRAW_MINUTE: DRAW_MINUTE,
+      PRIZE_PREFIX: PREFIX, PRIZE_BASE: BASE,
+      PRIZE_NAME: NAME, PRIZE_COND: COND,
+      prizeLevelByHit: prizeLevelByHit, prizeFixedMoney: prizeFixedMoney,
+      pad2: pad2, esc: esc,
+      fmtPct: fmtPct, fmtYi: fmtYi, fmtMoney: fmtMoney, fmtNum: fmtNum,
+      fmtDate: fmtDate, weekdayName: weekdayName,
+      isDrawDay: isDrawDay, nextDrawInfo: nextDrawInfo, prevDrawInfo: prevDrawInfo,
+      mulberry32: mulberry32, sampleUniform: sampleUniform, sampleWeighted: sampleWeighted, comb: comb,
+      buildDrawContext: buildDrawContext, buildLatestContext: buildLatestContext,
+      assertRows: assertRows, mergeRows: mergeRows,
+      dataFileContent: dataFileContent, parseDataFileText: parseDataFileText, parseDataMetaText: parseDataMetaText,
+      parseNumsInput: parseNumsInput, buildCsv: buildCsv
+    };
+    // 彩种专属导出：保持旧 API（大乐透有 PRIZE_UP / EIGHT_YI / NEW_RULE_DATE / toRow，双色球有 FUYUN）
+    if (G.newRuleDate) { api.NEW_RULE_DATE = G.newRuleDate; api.EIGHT_YI = G.upgradePool; }
+    if (G.prize.up) api.PRIZE_UP = G.prize.up;
+    if (G.fuyun) api.FUYUN = G.fuyun;
+    if (DF.sportteryToRow) api.toRow = toRow;
+    return api;
+  }
+
+  return { create: create };
+});
