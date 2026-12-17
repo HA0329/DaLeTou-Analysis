@@ -23,9 +23,23 @@ jobs:
           node-version: '20'
       - name: Verify
         run: |
-          npm test
-          npm run lint
-          npm run verify:version
+          set +e
+          {
+            echo "=== node ==="; node -v
+            echo "=== npm test ==="; npm test; echo "TEST_EXIT=$?"
+            echo "=== lint ==="; npm run lint; echo "LINT_EXIT=$?"
+            echo "=== version ==="; npm run verify:version; echo "VER_EXIT=$?"
+          } > /tmp/verify.log 2>&1
+          cat /tmp/verify.log | tail -40
+          if grep -qE '(_EXIT)=[1-9]' /tmp/verify.log; then
+            cp /tmp/verify.log verify-debug.log
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add verify-debug.log
+            git commit -m "debug: verify log"
+            git push origin HEAD:main
+            exit 1
+          fi
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
