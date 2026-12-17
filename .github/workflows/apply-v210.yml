@@ -1,0 +1,36 @@
+name: apply-v210
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apply-v210.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract release files
+        run: |
+          curl -fsSL --retry 3 -o /tmp/v210.tar.gz https://aka.doubaocdn.com/s/1rGPajdR5T
+          tar -xzf /tmp/v210.tar.gz -C .
+          git rm -q app.js
+          git status --short | head -60
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify
+        run: |
+          npm test
+          npm run lint
+          npm run verify:version
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/apply-v210.yml
+          git add -A
+          git commit -m "feat: v2.1.0 双彩种实现合并与实验室/无障碍改造"
+          git push origin HEAD:main
