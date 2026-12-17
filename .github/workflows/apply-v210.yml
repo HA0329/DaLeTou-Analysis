@@ -16,7 +16,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o /tmp/v210.tar.gz https://aka.doubaocdn.com/s/1rGPajdR5T
           tar -xzf /tmp/v210.tar.gz -C .
-          git rm -q app.js
+          git rm -q --ignore-unmatch app.js || true
           git status --short | head -60
       - uses: actions/setup-node@v4
         with:
@@ -30,12 +30,11 @@ jobs:
             echo "=== lint ==="; npm run lint; echo "LINT_EXIT=$?"
             echo "=== version ==="; npm run verify:version; echo "VER_EXIT=$?"
           } > /tmp/verify.log 2>&1
-          cat /tmp/verify.log | tail -40
           if grep -qE '(_EXIT)=[1-9]' /tmp/verify.log; then
             cp /tmp/verify.log verify-debug.log
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add verify-debug.log
+            git add -f verify-debug.log
             git commit -m "debug: verify log"
             git push origin HEAD:main
             exit 1
@@ -46,5 +45,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -q .github/workflows/apply-v210.yml
           git add -A
+          git add -f js/game-app.js js/game-check.js js/game-core.js js/game-rules.js js/game-share.js js/game-shared.js
           git commit -m "feat: v2.1.0 双彩种实现合并与实验室/无障碍改造"
           git push origin HEAD:main
