@@ -1691,12 +1691,12 @@
       var sum = d[2].reduce(function (a, c) { return a + c; }, 0);
       html += '<tr class="' + (open ? 'rec-open cursor-pointer' : 'cursor-pointer') + '" data-issue="' + esc(d[0]) + '" title="点击查看该期开奖公告">' +
         '<td class="rec-issue" title="点击填入中奖查询期号">' + esc(d[0]) + '</td>' +
-        '<td class="dim-color">' + esc(d[1]) + '</td>' +
-        '<td>' + balls(d[2], 'f', true) + '</td><td>' + balls(d[3], 'b', true) + '</td>' +
+        '<td class="rec-date dim-color">' + esc(d[1]) + '</td>' +
+        '<td class="rec-front">' + balls(d[2], 'f', true) + '</td><td class="rec-back">' + balls(d[3], 'b', true) + '</td>' +
         '<td class="hide-sm">' + sum + '</td><td class="hide-sm">' + (d[2][d[2].length - 1] - d[2][0]) + '</td>' +
-        '<td>' + (pool ? fmtYi(pool) : '—') + '</td>' +
+        '<td class="rec-pool">' + (pool ? fmtYi(pool) : '—') + '</td>' +
         '<td class="hide-sm">' + (sales ? fmtYi(sales) : '—') + '</td>' +
-        '<td>' + (hasPrize ? '<span class="badge good">' + (open ? '收起' : '查看') + '</span>' : '<span class="badge norm">无</span>') + '</td></tr>';
+        '<td class="rec-act">' + (hasPrize ? '<span class="badge good">' + (open ? '收起' : '查看') + '</span>' : '<span class="badge norm">无</span>') + '</td></tr>';
       if (open) html += '<tr class="ann-row"><td colspan="9">' + buildAnnounceHTML(d, false) + '</td></tr>';
     });
     $('recordTable').innerHTML = html + '</tbody>';
@@ -1705,6 +1705,15 @@
       (Object.keys(recOpen).length ? '；已展开 ' + Object.keys(recOpen).length + ' 期公告' : '');
     $('btnPrev').disabled = recPage <= 0;
     $('btnNext').disabled = recPage >= pages - 1;
+    markScrollableTables();
+  }
+
+  // 窄屏下给可横向滚动的表格加提示（仅当确实溢出时才显示）
+  function markScrollableTables() {
+    document.querySelectorAll('.table-wrap, .trend-scroll').forEach(function (wrap) {
+      if (typeof wrap.scrollWidth !== 'number' || typeof wrap.clientWidth !== 'number') return;
+      wrap.classList.toggle('scrollable', wrap.scrollWidth > wrap.clientWidth + 8);
+    });
   }
 
   function exportCSV() {
@@ -1938,6 +1947,7 @@
     renderRecords();
     renderTrendDetail();
     Charts.redrawAll();
+    markScrollableTables();
   }
   function renderTrendDetail() { renderMatrixDetail($('trendDetail')); }
 
@@ -2084,7 +2094,7 @@
         btn.title = collapsed ? '展开' : '折叠 / 展开';
         collapsedMap[pid] = collapsed ? 1 : 0;
         store(COLLAPSE_KEY, collapsedMap);
-        if (!collapsed) requestAnimationFrame(function () { Charts.redrawAll(); });
+        if (!collapsed) requestAnimationFrame(function () { Charts.redrawAll(); markScrollableTables(); });
       });
     });
 
@@ -2123,7 +2133,7 @@
     var resizeTimer = null;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { Charts.redrawAll(); updateScrollOffset(); }, 200);
+      resizeTimer = setTimeout(function () { Charts.redrawAll(); updateScrollOffset(); markScrollableTables(); }, 200);
     });
   }
 

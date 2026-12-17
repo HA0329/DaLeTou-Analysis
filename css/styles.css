@@ -1008,3 +1008,252 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
 .sw5{background:#f4b1b1;}
 .sw6{background:#e55d5d;}
 .sw7{background:#c22a2a;}
+
+/* ==========================================================================
+   手机端深度优化（v2.1.1）
+   目标：更紧凑的吸顶栏、更高的内容占比、无遮挡的悬浮按钮、
+   卡片化的历史记录、可横向滑动的表格提示，以及更舒服的触控尺寸。
+   ========================================================================== */
+@media (max-width:640px){
+  html{-webkit-text-size-adjust:100%;}
+  body{padding-bottom:calc(36px + env(safe-area-inset-bottom)); font-size:13.5px;}
+  button,.btn,.lab-num,.lab-mode,.panel-toggle,.game-switch a,.nav a{touch-action:manipulation; -webkit-tap-highlight-color:transparent;}
+
+  /* 顶栏：压缩高度，给内容让出空间 */
+  .topbar{padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right);}
+  .tb-inner{padding:7px 10px 5px; gap:6px;}
+  .brand{gap:6px;}
+  .brand-logo{width:24px; height:24px;}
+  .game-switch{padding:2px;}
+  .game-switch a{padding:6px 8px; font-size:11px; min-height:28px; display:inline-flex; align-items:center;}
+  .tb-actions{gap:5px;}
+  .tb-actions .btn{font-size:11.5px; padding:7px 9px; min-height:32px;}
+  .tb-actions .icon-btn{width:32px; height:32px; padding:0;}
+  .range-pick select{height:32px; padding:0 6px; max-width:100px; font-size:12px;}
+  .nav-wrap{padding:0 8px 5px;}
+  .nav-wrap::before,.nav-wrap::after{width:18px; bottom:5px;}
+  .nav{gap:2px; padding:1px 2px; -webkit-overflow-scrolling:touch;}
+  .nav a{padding:6px 10px; font-size:12px; min-height:30px; display:inline-flex; align-items:center;}
+
+  /* 头图：压缩留白，按钮铺满一行 */
+  .hero-inner{padding:18px 12px 16px;}
+  .hero-title{font-size:20px; line-height:1.35;}
+  .hero-lead{margin-top:6px; font-size:12px; line-height:1.65;}
+  .hero-actions{margin-top:12px; gap:8px;}
+  .hero-actions .btn{flex:1 1 0; padding:8px 10px; font-size:12px; min-height:36px;}
+
+  /* 主体面板：缩小外边距与内边距，让表格/号码区更宽 */
+  main{padding:0 10px;}
+  .panel{padding:14px 12px 16px; margin-top:10px; border-radius:8px;}
+  .panel-head{gap:8px;}
+  .panel-head h2{font-size:16.5px; line-height:1.42;}
+  .panel-toggle{width:32px; height:32px; padding:0; font-size:13px; display:inline-flex; align-items:center; justify-content:center;}
+  .panel-body{margin-top:12px;}
+  .panel h3{font-size:13px; line-height:1.5;}
+  .hint,.rules-note,.pred-desc{font-size:12px; line-height:1.7;}
+
+  /* 概览卡片 */
+  .cards{grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;}
+  .card{padding:12px 11px 11px; border-radius:6px;}
+  .card .k{font-size:11px;}
+  .card .v{font-size:19px; margin-top:4px;}
+  .card .s{font-size:10.5px; line-height:1.5;}
+  .latest{padding:10px; gap:6px; font-size:13px; flex-wrap:wrap; row-gap:6px;}
+  .latest .info{flex:1 1 100%; margin-right:0; font-size:12px;}
+  .latest .ball{min-width:26px; height:26px; font-size:12px; padding:0 4px; margin:0;}
+  .latest .sep-bar{margin:0 1px;}
+  .latest .act{margin-left:auto; padding:4px 8px; font-size:11.5px; min-height:30px;}
+  .latest-extra{gap:8px;}
+  .latest-extra .lex{padding:10px 11px;}
+  .latest-extra .lex .v{font-size:18px;}
+
+  /* 图表容器 */
+  .chart-grid{gap:10px; margin-top:10px;}
+  .chart-box{padding:10px 8px 8px; border-radius:6px;}
+  .chart-box h3{font-size:12.5px; line-height:1.5;}
+  .chart-tip{font-size:11px; padding:6px 9px; max-width:calc(100vw - 36px); white-space:normal;}
+
+  /* 工具栏与按钮：更小的内边距，保留足够的触控高度 */
+  .toolbar{gap:6px; margin:8px 0 4px; font-size:12px;}
+  .toolbar .btn{font-size:12px; padding:6px 9px; min-height:32px;}
+  .toolbar .sep{display:none;}
+  .toolbar input[type=text],.toolbar input[type=search],.toolbar select{height:36px; padding:6px 9px; font-size:16px;}
+  .check-form{gap:10px; margin:10px 0;}
+  .check-form label{font-size:12.5px;}
+  .check-form input[type=text]{font-size:16px; padding:9px 11px;}
+  .check-form .ck-extra{font-size:12.5px; align-items:flex-start;}
+  .check-form .ck-extra input{width:16px; height:16px; margin-top:3px; flex:0 0 auto;}
+  .ck-tools{gap:6px;}
+  .ck-tools .btn{flex:1 1 auto; min-height:38px; padding:7px 10px;}
+
+  /* 表格：可滑动提示 + 细滚动条 + 紧凑单元格 */
+  .table-wrap{border-radius:8px; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; scrollbar-width:thin;}
+  .table-wrap::-webkit-scrollbar{height:4px;}
+  .table-wrap::-webkit-scrollbar-thumb{background:var(--line-strong); border-radius:2px;}
+  .table-wrap table{font-size:12px;}
+  .table-wrap th,.table-wrap td{padding:6px 7px;}
+  .table-wrap.scrollable::before{
+    content:'左右滑动查看完整表格 →'; display:block; position:sticky; left:0;
+    width:max-content; padding:4px 8px 1px; font-size:10.5px; line-height:1.4;
+    color:var(--muted); pointer-events:none;
+  }
+  #trend .table-wrap table,#omit .table-wrap table{font-size:11.5px;}
+  #trend .table-wrap th,#trend .table-wrap td,#omit .table-wrap th,#omit .table-wrap td{padding:4px 4px;}
+  #trend .table-wrap .ball.sm,#omit .table-wrap .ball.sm{min-width:22px; height:22px; font-size:10.5px;}
+  #trend .table-wrap th:first-child,#trend .table-wrap td:first-child,
+  #omit .table-wrap th:first-child,#omit .table-wrap td:first-child{
+    position:sticky; left:0; z-index:2; background:var(--card); box-shadow:1px 0 0 var(--line);
+  }
+  #trend .table-wrap th:first-child,#omit .table-wrap th:first-child{background:var(--table-head); z-index:3;}
+  #trend .table-wrap tr:hover td:first-child,#omit .table-wrap tr:hover td:first-child{background:var(--hover-row);}
+
+  /* 走势网格：首列固定、横向滑动提示与更紧凑的列间距 */
+  .trend-block{margin-top:14px;}
+  .trend-block h3{font-size:12.5px; margin-bottom:2px;}
+  .trend-scroll{-webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; scrollbar-width:thin; padding-bottom:4px;}
+  .trend-scroll::-webkit-scrollbar{height:4px;}
+  .trend-scroll::-webkit-scrollbar-thumb{background:var(--line-strong); border-radius:2px;}
+  .trend-scroll.scrollable::before{
+    content:'左右滑动查看完整号码 →'; display:block; position:sticky; left:0;
+    width:max-content; padding:2px 2px 3px; font-size:10.5px; line-height:1.4;
+    color:var(--muted); pointer-events:none;
+  }
+  .trend-head,.trend-row{gap:1px; margin-top:2px;}
+  .trend-head .tcell{font-size:9.5px; padding:2px 0;}
+  .trend-scroll .tissue{
+    width:auto; position:sticky; left:0; z-index:2; align-self:stretch;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--card); box-shadow:1px 0 0 var(--line); font-size:10px;
+  }
+  .trend-scroll .trend-head .tissue{background:var(--table-head); border-radius:4px 0 0 4px;}
+  .trend-scroll .tcell{width:24px; height:24px;}
+
+  /* 历史记录：窄屏改为卡片流，避免横向裁切 */
+  #records .panel-body > .table-wrap{overflow:visible; border:0; border-radius:0; margin-top:8px;}
+  #records .panel-body > .table-wrap.scrollable::before{display:none;}
+  #recordTable{display:block; font-size:12.5px;}
+  #recordTable thead{display:none;}
+  #recordTable tbody{display:block;}
+  #recordTable tr[data-issue]{
+    display:grid; grid-template-columns:auto 1fr auto;
+    grid-template-areas:"issue date act" "front front front" "back pool pool";
+    gap:6px 8px; align-items:center; padding:10px 10px 9px; margin-bottom:8px;
+    border:1px solid var(--line); border-radius:8px; background:var(--card);
+  }
+  #recordTable tr[data-issue] > td{display:block; padding:0; border:0; text-align:left; white-space:normal; background:transparent !important;}
+  #recordTable td.rec-issue{grid-area:issue; font-size:14px;}
+  #recordTable td.rec-date{grid-area:date; font-size:11.5px; padding-top:2px;}
+  #recordTable td.rec-front{grid-area:front; display:flex; flex-wrap:wrap; gap:4px; align-items:center;}
+  #recordTable td.rec-back{grid-area:back; display:flex; gap:4px; align-items:center;}
+  #recordTable td.rec-pool{grid-area:pool; text-align:right; font-size:11.5px; color:var(--muted);}
+  #recordTable td.rec-act{grid-area:act; text-align:right;}
+  #recordTable td.rec-front::before{content:'前区'; font-size:10px; color:var(--muted); margin-right:2px;}
+  #recordTable td.rec-back::before{content:'后区'; font-size:10px; color:var(--muted); margin-right:2px;}
+  #recordTable td.rec-pool::before{content:'奖池 '; font-size:10px; color:var(--muted);}
+  #recordTable tr.rec-open{border-radius:8px 8px 0 0; margin-bottom:0;}
+  #recordTable tr.ann-row{display:block; margin:0 0 10px; border:1px solid var(--line); border-top:1px dashed var(--line); border-radius:0 0 8px 8px; background:var(--surface-2); overflow:hidden;}
+  #recordTable tr.ann-row > td{display:block; padding:10px !important; border:0; white-space:normal; text-align:left;}
+  #recordTable tr.ann-row .table-wrap{margin-top:0; border-radius:6px;}
+  #recordTable tr.ann-row .prize-table{font-size:11.5px;}
+  #recordTable tr.ann-row .prize-table th,#recordTable tr.ann-row .prize-table td{padding:6px 7px !important;}
+  #records .toolbar{display:flex; gap:8px;}
+  #records #searchIssue{order:1; flex:1 1 100%; width:100%;}
+  #records #recordCount{order:2; flex:1 1 100%; width:100%; height:38px;}
+  #records #btnPrev{order:3; flex:1 1 0;}
+  #records #btnNext{order:4; flex:1 1 0;}
+  #records #pageInfo{order:5; flex:1 1 100%; text-align:center; font-size:11.5px;}
+  #records #btnExportCSV{order:6; flex:1 1 100%;}
+
+  /* 玩法实验室：号码按钮更大、控件两列排布 */
+  .lab-actions .btn{flex:0 1 auto;}
+  .lab-card{padding:12px 10px;}
+  .lab-head{gap:5px;}
+  .lab-head h3{font-size:16.5px;}
+  .lab-head p{font-size:12px; line-height:1.65;}
+  .lab-mode-note{font-size:11.5px; line-height:1.6;}
+  .lab-modes{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:10px 0;}
+  .lab-mode{padding:8px 6px; font-size:12.5px; min-height:36px; border-radius:6px;}
+  .lab-zones{gap:10px;}
+  .lab-zone{padding:10px 8px;}
+  .lab-zone-title{font-size:13.5px;}
+  .lab-zone-meta{font-size:11px; line-height:1.5;}
+  .lab-paint button{min-height:30px; padding:4px 9px; font-size:11px;}
+  .lab-grid{gap:5px;}
+  .lab-num{height:36px; font-size:12.5px;}
+  .lab-chips{gap:5px;}
+  .lab-chip{min-height:28px; padding:3px 8px; font-size:11.5px;}
+  .lab-spec{gap:6px 8px; padding:8px 9px; margin-top:10px;}
+  .lab-spec input{width:56px; height:34px; font-size:16px; padding:4px 6px;}
+  .lab-controls{display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:end; margin-top:10px;}
+  .lab-field{width:100%; font-size:11px;}
+  .lab-field select,.lab-field input{width:100%; height:38px; font-size:16px; padding:6px 8px;}
+  .lab-controls .btn{width:100%; min-height:38px; padding:7px 8px; font-size:12.5px;}
+  .lab-summary{grid-column:1/-1; margin-left:0; font-size:12.5px;}
+  .lab-summary-lines{font-size:11.5px; line-height:1.65; padding:8px 9px;}
+  .lab-result-head b{font-size:13.5px;}
+  .lab-result-head span{font-size:11.5px;}
+  .lab-empty{font-size:11.5px; padding:9px 10px;}
+  .lab-disclaimer{font-size:11px; line-height:1.65;}
+
+  /* 预测/回测/数据诊所等卡片化区域 */
+  /* 预测页签：4 列网格，历史回测与分享图各占半行 */
+  #predBar{display:grid; grid-template-columns:repeat(8,1fr); gap:6px;}
+  #predBar .sep{display:none;}
+  #predBar .btn{grid-column:span 2; padding:7px 4px; font-size:12px; min-height:34px;}
+  #predBar #btnBacktest,#predBar #btnShare{grid-column:span 4;}
+  .pred-reco{padding:12px 12px; gap:8px; font-size:12.5px;}
+  .pick-note{font-size:12.5px; padding:8px 10px;}
+  .mini-stats,.md-grid{gap:8px;}
+  .pred-meta{margin-left:0; flex-basis:100%; font-size:11px;}
+
+  /* 弹窗与分享 */
+  .modal{padding:10px;}
+  .modal-card{width:100%; padding:18px 14px; border-radius:12px; max-height:90vh; max-height:90dvh;}
+  .modal-head h2{font-size:18px;}
+  .modal-close{width:36px; height:36px;}
+  .modal-note{font-size:12.5px;}
+  .share-preview{width:100%;}
+  .dm-cell,.dm-sources{padding:10px 12px;}
+
+  /* 悬浮按钮：仅保留一个更小的回顶按钮，避开内容与底部安全区 */
+  .backbottom{display:none !important;}
+  .backtop{right:8px; bottom:calc(12px + env(safe-area-inset-bottom)); width:36px; height:36px; font-size:14px; z-index:90; opacity:0;}
+  .backtop.show{opacity:.86;}
+
+  /* Toast：底部条状，自动换行，不遮挡整块内容 */
+  .toast{
+    left:10px; right:10px; bottom:calc(62px + env(safe-area-inset-bottom));
+    transform:translateY(12px); max-width:none; width:auto;
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 12px; font-size:12.5px; line-height:1.6; text-align:left; border-radius:10px;
+  }
+  .toast.show{transform:translateY(0);}
+  .toast .toast-btn{margin-left:auto; flex:0 0 auto; padding:6px 11px; font-size:12px;}
+
+  footer{margin-top:14px; padding:14px 12px; font-size:11.5px; line-height:1.8; border-radius:8px;}
+}
+
+@media (max-width:380px){
+  .range-pick select{max-width:82px; font-size:11px;}
+  .game-switch a{padding:5px 6px; font-size:10.5px;}
+  .tb-actions .btn{padding:6px 7px; font-size:11px;}
+  .cards{gap:6px;}
+  .card{padding:11px 9px 10px;}
+  .card .v{font-size:18px;}
+  .lab-num{height:34px; font-size:12px;}
+  .latest{gap:5px;}
+  .latest .ball{min-width:24px; height:24px; font-size:11px; padding:0 2px;}
+  .latest .act{padding:4px 7px; font-size:11px;}
+}
+@media (max-width:340px){
+  .latest{gap:4px;}
+  .latest .ball{min-width:22px; height:22px; font-size:10.5px; padding:0 1px;}
+  .latest .act{padding:4px 6px; font-size:11px;}
+  .latest-extra .lex{padding:9px 9px;}
+  .latest-extra .lex .v{font-size:16.5px;}
+  .latest-extra .lex .s{font-size:10.5px;}
+}
+@media (max-width:330px){
+  .cards{grid-template-columns:1fr;}
+  .brand{display:none;}
+}
