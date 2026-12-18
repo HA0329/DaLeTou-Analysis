@@ -200,3 +200,43 @@ test('重复定义与非函数钩子会被拒绝，宿主事件总线可用', ()
   assert.deepEqual(events, [['disabled', 'evt'], ['enabled', 'evt']]);
   assert.equal(host.renderPlugin('ghost').ok, false);
 });
+test('停用后重新启用不会重复执行 bind，避免事件重复绑定', () => {
+  const { host } = makeHost();
+  let binds = 0;
+  host.define(def('p', { bind: () => { binds += 1; }, render: () => {} }));
+  host.start();
+  assert.equal(binds, 1);
+  host.setEnabled('p', false);
+  host.setEnabled('p', true);
+  host.setEnabled('p', false);
+  host.setEnabled('p', true);
+  assert.equal(binds, 1);
+  assert.equal(host.isEnabled('p'), true);
+});
+
+test('依赖未启用时 setEnabled 返回 missing 列表，依赖恢复后可成功启用', () => {
+  const { host } = makeHost();
+  host.define(def('dep', { render: () => {} }));
+  host.define(def('main', { requires: { dep: '^1.0.0' }, render: () => {} }));
+  host.start();
+  // 被依赖的 dep 不能直接停用；先停 main 再停 dep
+  assert.equal(host.setEnabled('dep', false).ok, false);
+  assert.equal(host.setEnabled('main', false).ok, true);
+  assert.equal(host.setEnabled('dep', false).ok, true);
+  const denied = host.setEnabled('main', true);
+  assert.equal(denied.ok, false);
+  assert.deepEqual(denied.missing, ['dep']);
+  assert.match(denied.reason, /dep/);
+  assert.equal(host.setEnabled('dep', true).ok, true);
+  assert.equal(host.setEnabled('main', true).ok, true);
+  assert.equal(host.getSnapshot('main').state, 'active');
+});
+
+test('快照区分是否有独立 render：无渲染插件标记 hasRender=false', () => {
+  const { host } = makeHost();
+  host.define(def('with-render', { render: () => {} }));
+  host.define(def('bind-only', { bind: () => {} }));
+  host.start();
+  assert.equal(host.getSnapshot('with-render').hasRender, true);
+  assert.equal(host.getSnapshot('bind-only').hasRender, false);
+});

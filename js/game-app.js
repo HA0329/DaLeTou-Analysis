@@ -64,6 +64,8 @@
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
   var lastExperiment = null;  // 最近一次策略实验报告（训练段 / 保留段 / 多种子对照）
   var pluginHost = null;      // 阶段 6：插件宿主内核（调度 render / bind / 启停 / 权限）
+  var pluginQuery = '';       // 插件中心搜索关键词（会话内有效）
+  var pluginFilter = 'all';   // 插件中心状态筛选：all / active / disabled / error
   var PLUGIN_KEY = GAME.id + '_plugins_v1'; // 插件启停偏好（按彩种独立保存）
   var btSeed = 20260101;      // 当前回测种子（可「换一组种子」，换后结果仍可复现）
   var trendRange = 30;
@@ -652,6 +654,77 @@
     renderAll();
   }
 
+  // ---------- 插件中心（平台级控制台：搜索 / 筛选 / 开关 / 全部启用） ----------
+  var PLUGIN_ICONS = {
+    'overview-workbench': { g: '📊', tone: 'blue' },
+    'frequency-analysis': { g: '🔢', tone: 'red' },
+    'visualization-core': { g: '📈', tone: 'blue' },
+    'prize-tools': { g: '🏆', tone: 'green' },
+    'experiment-lab': { g: '🧪', tone: 'green' },
+    'history-records': { g: '🗂️', tone: 'slate' },
+    'pick-lab-tool': { g: '🎯', tone: 'red' },
+    'number-check': { g: '🔍', tone: 'blue' }
+  };
+  var PLUGIN_CATS = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
+  var PLUGIN_STATES = { active: '运行中', disabled: '已停用', error: '异常', registered: '已登记' };
+
+  function pluginCardHtml(p, nameMap) {
+    var deps = Object.keys(p.requires || {});
+    var icon = PLUGIN_ICONS[p.id] || { g: '🧩', tone: 'slate' };
+    var st = (p.state === 'active' || p.state === 'disabled' || p.state === 'error') ? p.state : 'registered';
+    var enabled = st === 'active';
+    var stateLabel = PLUGIN_STATES[st] || st;
+    var switchTitle = enabled ? '点击停用' : (st === 'error' ? '点击重试' : '点击启用');
+    var switchLabel = enabled ? '停用插件：' : (st === 'error' ? '重试插件：' : '启用插件：');
+    var tags = '<span class="wb-plugin-tag wb-plugin-tag-cat">' + esc(PLUGIN_CATS[p.category] || p.category) + '</span>';
+    (p.permissions || []).forEach(function (perm) {
+      tags += '<span class="wb-plugin-tag" title="声明权限">' + esc(perm) + '</span>';
+    });
+    deps.forEach(function (depId) {
+      tags += '<span class="wb-plugin-tag wb-plugin-tag-dep" title="' + esc(depId) + '">依赖 ' + esc(nameMap[depId] || depId) + '</span>';
+    });
+    return '<article class="wb-plugin-card' + (st === 'error' ? ' is-error' : '') + (st === 'disabled' ? ' is-off' : '') + '" data-plugin-card="' + esc(p.id) + '">' +
+      '<div class="wb-plugin-head">' +
+        '<span class="wb-plugin-icon tone-' + icon.tone + '" aria-hidden="true">' + icon.g + '</span>' +
+        '<div class="wb-plugin-idbox">' +
+          '<div class="wb-plugin-name-row"><h3 class="wb-plugin-name">' + esc(p.name) + '</h3>' +
+          '<span class="wb-plugin-state st-' + st + '"><i aria-hidden="true"></i>' + esc(stateLabel) + '</span></div>' +
+          '<div class="wb-plugin-id">' + esc(p.id) + ' · v' + esc(p.version) + '</div>' +
+        '</div>' +
+        '<button type="button" class="wb-switch' + (enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" aria-label="' + switchLabel + esc(p.name) + '" title="' + switchTitle + '" data-plugin-toggle="' + esc(p.id) + '"><span class="wb-switch-thumb" aria-hidden="true"></span></button>' +
+      '</div>' +
+      '<p class="wb-plugin-desc">' + esc(p.description) + '</p>' +
+      '<div class="wb-plugin-tags">' + tags + '</div>' +
+      '<div class="wb-plugin-foot">' +
+        (p.hasRender
+          ? '<span class="wb-plugin-stat">最近渲染 ' + (p.lastRenderMs || 0) + ' ms</span><span class="wb-plugin-stat">累计 ' + (p.renderCount || 0) + ' 次</span>'
+          : '<span class="wb-plugin-stat">按需交互</span><span class="wb-plugin-stat">无独立渲染输出</span>') +
+      '</div>' +
+      (p.errorCount ? '<div class="wb-plugin-error">异常 ' + p.errorCount + ' 次' + (p.lastError ? '：' + esc(p.lastError) : '') + '</div>' : '') +
+      '</article>';
+  }
+
+  function renderPluginCardsHtml(plugins, nameMap) {
+    var q = pluginQuery.trim().toLowerCase();
+    var list = plugins.filter(function (p) {
+      if (pluginFilter === 'active' && p.state !== 'active') return false;
+      if (pluginFilter === 'disabled' && p.state !== 'disabled') return false;
+      if (pluginFilter === 'error' && p.state !== 'error') return false;
+      if (!q) return true;
+      var depText = Object.keys(p.requires || {}).map(function (d) { return d + ' ' + (nameMap[d] || ''); }).join(' ');
+      var hay = [p.id, p.name, p.description, PLUGIN_CATS[p.category] || p.category, (p.permissions || []).join(' '), depText].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    if (!list.length) {
+      return '<div class="wb-plugin-empty">' +
+        '<div class="wb-plugin-empty-ico" aria-hidden="true">🔍</div>' +
+        '<div class="wb-plugin-empty-title">没有匹配的插件</div>' +
+        '<p class="wb-plugin-empty-desc">当前搜索或筛选条件下没有插件，<button type="button" class="wb-plugin-linkbtn" data-plugin-clear="1">清除搜索与筛选</button></p>' +
+        '</div>';
+    }
+    return list.map(function (p) { return pluginCardHtml(p, nameMap); }).join('');
+  }
+
   function renderPluginCenter() {
     var box = $('pluginRegistry');
     if (!box) return;
@@ -659,42 +732,93 @@
       box.innerHTML = '<p class="wb-plugin-empty">插件宿主模块不可用，当前页面按传统渲染模式运行。</p>';
       return;
     }
-    var categoryLabels = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
-    var statusLabels = { active: '运行中', disabled: '已停用', error: '异常', registered: '已登记' };
     var plugins = pluginHost.snapshot();
     var sum = pluginHost.summary();
-    var cards = plugins.map(function (p) {
-      var deps = Object.keys(p.requires || {});
-      var stateLabel = statusLabels[p.state] || p.state;
-      var action = p.enabled
-        ? '<button type="button" class="wb-plugin-toggle" data-plugin-toggle="' + esc(p.id) + '">停用</button>'
-        : '<button type="button" class="wb-plugin-toggle is-on" data-plugin-toggle="' + esc(p.id) + '">启用</button>';
-      return '<div class="wb-plugin-card' + (p.state === 'error' ? ' is-error' : '') + (p.state === 'disabled' ? ' is-off' : '') + '">' +
-        '<div class="wb-plugin-head"><span class="wb-plugin-name">' + esc(p.name) + '</span>' +
-        '<span class="wb-plugin-badge">' + esc(categoryLabels[p.category] || p.category) + '</span></div>' +
-        '<div class="wb-plugin-desc">' + esc(p.description) + '</div>' +
-        '<div class="wb-plugin-meta">v' + esc(p.version) + ' · ' + esc(stateLabel) + ' · 权限 ' + esc((p.permissions || []).join('、')) + '</div>' +
-        (deps.length ? '<div class="wb-plugin-meta">依赖：' + esc(deps.join('、')) + '</div>' : '') +
-        '<div class="wb-plugin-meta">最近渲染 ' + (p.lastRenderMs || 0) + ' ms · 累计 ' + (p.renderCount || 0) + ' 次</div>' +
-        (p.errorCount ? '<div class="wb-plugin-error">异常 ' + p.errorCount + ' 次' + (p.lastError ? '：' + esc(p.lastError) : '') + '</div>' : '') +
-        '<div class="wb-plugin-actions">' + action + '</div>' +
-        '</div>';
+    var nameMap = {};
+    plugins.forEach(function (p) { nameMap[p.id] = p.name; });
+    var counts = { all: plugins.length, active: 0, disabled: 0, error: 0 };
+    plugins.forEach(function (p) {
+      if (p.state === 'active') counts.active += 1;
+      else if (p.state === 'disabled') counts.disabled += 1;
+      else if (p.state === 'error') counts.error += 1;
+    });
+    var chipDefs = [
+      { k: 'all', label: '全部' },
+      { k: 'active', label: '运行中' },
+      { k: 'disabled', label: '已停用' },
+      { k: 'error', label: '异常' }
+    ];
+    var chips = chipDefs.map(function (c) {
+      var on = pluginFilter === c.k;
+      return '<button type="button" class="wb-plugin-chip' + (on ? ' is-active' : '') + '" data-plugin-filter="' + c.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        esc(c.label) + '<span class="wb-plugin-chip-n">' + counts[c.k] + '</span></button>';
     }).join('');
+    var resetBtn = counts.disabled
+      ? '<button type="button" class="wb-plugin-reset" data-plugin-reset="1">全部启用</button>'
+      : '';
     box.innerHTML =
-      '<div class="wb-plugin-title"><span>内置插件 · 插件中心</span><span>' + sum.active + ' / ' + sum.total + ' 个运行中 · 宿主调度 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
-      (sum.disabled ? '<div class="wb-plugin-toolbar"><button type="button" class="wb-plugin-toggle is-on" data-plugin-reset="1">全部启用</button></div>' : '') +
-      '<div class="wb-plugin-grid">' + cards + '</div>';
+      '<div class="wb-plugin-bar">' +
+        '<div class="wb-plugin-title"><span class="wb-plugin-heading">内置插件 · 插件中心</span>' +
+        '<span class="wb-plugin-count" aria-live="polite">' + sum.active + ' / ' + sum.total + ' 个运行中 · 宿主调度 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
+        resetBtn +
+      '</div>' +
+      '<div class="wb-plugin-controls">' +
+        '<label class="wb-plugin-search">' +
+          '<svg class="wb-plugin-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5 21 21"></path></svg>' +
+          '<input type="search" class="wb-plugin-search-input" data-plugin-search="1" placeholder="搜索插件名称、功能或权限…" aria-label="搜索插件" autocomplete="off" spellcheck="false" value="' + esc(pluginQuery) + '">' +
+        '</label>' +
+        '<div class="wb-plugin-filters" role="group" aria-label="按状态筛选插件">' + chips + '</div>' +
+      '</div>' +
+      '<div class="wb-plugin-grid" id="pluginCards">' + renderPluginCardsHtml(plugins, nameMap) + '</div>';
+  }
+
+  // 搜索输入时只刷新卡片区，不重建搜索框，避免输入失焦
+  function refreshPluginCards() {
+    var grid = $('pluginCards');
+    if (!grid || !pluginHost) return;
+    var plugins = pluginHost.snapshot();
+    var nameMap = {};
+    plugins.forEach(function (p) { nameMap[p.id] = p.name; });
+    grid.innerHTML = renderPluginCardsHtml(plugins, nameMap);
+  }
+
+  // 启用插件时自动按依赖链先启用所需前置插件（平台级交互：不再要求用户手动逐个启用）
+  function enablePluginWithDeps(id, extra) {
+    var snapshot = pluginHost.getSnapshot(id);
+    if (!snapshot) return { ok: false, reason: '插件不存在：' + id };
+    var reqs = Object.keys(snapshot.requires || {});
+    for (var i = 0; i < reqs.length; i++) {
+      var depId = reqs[i];
+      var dep = pluginHost.getSnapshot(depId);
+      if (dep && !dep.enabled) {
+        var r = enablePluginWithDeps(depId, extra);
+        if (!r.ok) return r;
+        if (extra.indexOf(depId) < 0) extra.push(depId);
+      }
+    }
+    return pluginHost.setEnabled(id, true);
   }
 
   function togglePlugin(id) {
     if (!pluginHost) return;
     var before = pluginHost.getSnapshot(id);
     if (!before) return;
-    var res = pluginHost.setEnabled(id, !before.enabled);
+    var res;
+    var extra = [];
+    if (before.enabled) {
+      res = pluginHost.setEnabled(id, false);
+    } else {
+      res = enablePluginWithDeps(id, extra);
+    }
     if (!res.ok) {
       toast(res.reason || '插件操作失败', false);
     } else {
-      toast((before.enabled ? '已停用插件：' : '已启用插件：') + before.name, true);
+      var extraNames = extra.map(function (depId) {
+        var s = pluginHost.getSnapshot(depId);
+        return s ? s.name : depId;
+      });
+      toast((before.enabled ? '已停用插件：' : '已启用插件：') + before.name +
+        (extraNames.length ? '（已自动启用依赖：' + extraNames.join('、') + '）' : ''), true);
     }
     renderPluginCenter();
   }
@@ -708,13 +832,41 @@
       if (!btn || !btn.getAttribute) return;
       if (btn.getAttribute('data-plugin-reset')) {
         if (!pluginHost) return;
-        pluginHost.enableAll();
+        var res = pluginHost.enableAll();
+        var allOk = res.every(function (x) { return x.result && x.result.ok; });
         renderAll();
-        toast('已启用全部插件', true);
+        toast(allOk ? '已启用全部插件' : '部分插件启用失败，请检查插件状态', allOk);
+        return;
+      }
+      var filterId = btn.getAttribute('data-plugin-filter');
+      if (filterId) {
+        pluginFilter = filterId;
+        renderPluginCenter();
+        return;
+      }
+      if (btn.getAttribute('data-plugin-clear')) {
+        pluginQuery = '';
+        pluginFilter = 'all';
+        renderPluginCenter();
         return;
       }
       var id = btn.getAttribute('data-plugin-toggle');
       if (id) togglePlugin(id);
+    });
+    box.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (!t || !t.getAttribute || t.getAttribute('data-plugin-search') === null) return;
+      pluginQuery = String(t.value || '');
+      refreshPluginCards();
+    });
+    box.addEventListener('keydown', function (ev) {
+      var t = ev.target;
+      if (!t || !t.getAttribute || t.getAttribute('data-plugin-search') === null) return;
+      if (ev.key === 'Escape') {
+        pluginQuery = '';
+        t.value = '';
+        refreshPluginCards();
+      }
     });
   }
 

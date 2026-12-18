@@ -295,3 +295,74 @@ test('插件中心：上次停用的插件刷新后保持停用占位，可再�
   assert.match(text(env.getEl('recordTable')), /开奖日期/);
   assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), []);
 });
+
+test('插件中心：搜索实时过滤卡片，无结果给出空状态并可清除', () => {
+  const env = bootPage();
+  const panel = env.getEl('pluginRegistry');
+  const cards = env.getEl('pluginCards');
+  const search = { value: '频率', getAttribute: (n) => (n === 'data-plugin-search' ? '1' : null) };
+  panel.fire('input', { target: search });
+  assert.match(text(cards), /号码频率分析/);
+  assert.doesNotMatch(text(cards), /历史记录/);
+  assert.doesNotMatch(text(cards), /研究工作台/);
+
+  search.value = 'zzzz-no-such';
+  panel.fire('input', { target: search });
+  assert.match(text(cards), /没有匹配的插件/);
+  assert.match(text(cards), /data-plugin-clear="1"/);
+
+  panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-clear' ? '1' : null) }) } });
+  assert.match(text(panel), /data-plugin-card="history-records"/);
+  assert.match(text(panel), /data-plugin-card="overview-workbench"/);
+});
+
+test('插件中心：按状态筛选，停用后计数与卡片状态同步', () => {
+  const env = bootPage();
+  const panel = env.getEl('pluginRegistry');
+  panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-toggle' ? 'history-records' : null) }) } });
+  assert.match(text(panel), /已停用<span class="wb-plugin-chip-n">1<\/span>/);
+  assert.match(text(panel), /7 \/ 8 个运行中/);
+
+  // 已停用筛选：只显示 history-records
+  panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-filter' ? 'disabled' : null) }) } });
+  assert.match(text(panel), /data-plugin-card="history-records"/);
+  assert.doesNotMatch(text(panel), /data-plugin-card="overview-workbench"/);
+
+  // 运行中筛选：不再显示 history-records
+  panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-filter' ? 'active' : null) }) } });
+  assert.match(text(panel), /data-plugin-card="overview-workbench"/);
+  assert.doesNotMatch(text(panel), /data-plugin-card="history-records"/);
+
+  // 异常筛选：空状态
+  panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-filter' ? 'error' : null) }) } });
+  assert.match(text(panel), /没有匹配的插件/);
+});
+
+test('插件中心：启用依赖未满足的插件会自动先启用前置依赖', () => {
+  const storage = {};
+  const env = bootPage({ storage });
+  const panel = env.getEl('pluginRegistry');
+  const clickToggle = (id) => panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-toggle' ? id : null) }) } });
+  const cardOf = (id) => {
+    const html = text(panel);
+    const i = html.indexOf('data-plugin-card="' + id + '"');
+    return i >= 0 ? html.slice(i, html.indexOf('</article>', i)) : '';
+  };
+
+  // 先停用两个依赖者，再停用 frequency-analysis
+  clickToggle('experiment-lab');
+  clickToggle('pick-lab-tool');
+  assert.match(text(panel), /6 \/ 8 个运行中/);
+  clickToggle('frequency-analysis');
+  assert.match(text(panel), /5 \/ 8 个运行中/);
+  assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), true);
+
+  // 直接点启用 experiment-lab：宿主按依赖链自动启用 frequency-analysis
+  clickToggle('experiment-lab');
+  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(cardOf('experiment-lab'), /wb-switch is-on/);
+  assert.match(cardOf('frequency-analysis'), /wb-switch is-on/);
+  assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), false);
+  assert.equal(env.getEl('predict').classList.contains('plugin-disabled'), false);
+  assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), ['pick-lab-tool']);
+});

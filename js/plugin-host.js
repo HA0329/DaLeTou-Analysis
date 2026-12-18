@@ -133,6 +133,7 @@
         state: disabled[def.id] ? 'disabled' : 'registered',
         ctx: null,
         setupDone: false,
+        bindDone: false,
         setupCleanup: null,
         unbind: null,
         renderCount: 0,
@@ -225,6 +226,7 @@
           if (typeof def.bind === 'function') {
             var ub = def.bind(rt.ctx);
             if (typeof ub === 'function') rt.unbind = ub;
+            rt.bindDone = true;
           }
           rt.state = 'active';
         } catch (e) {
@@ -310,7 +312,7 @@
           return disabled[dep] || runtime[dep].state !== 'active';
         });
         if (missing.length) {
-          return { ok: false, reason: '依赖插件未启用：' + missing.join('、') };
+          return { ok: false, reason: '依赖插件未启用：' + missing.join('、'), missing: missing.slice() };
         }
         disabled[id] = false;
         clearSurfaceDisabled(def);
@@ -322,9 +324,12 @@
             if (typeof sr === 'function') rt.setupCleanup = sr;
             rt.setupDone = true;
           }
-          if (typeof def.bind === 'function') {
+          // 事件监听仍挂在原 DOM 上（停用只隐藏面板），仅在从未绑定或已显式解绑时才重新 bind，
+          // 避免「停用 → 启用」多次后同一事件被重复触发。
+          if (typeof def.bind === 'function' && !rt.bindDone) {
             var ub = def.bind(rt.ctx);
             if (typeof ub === 'function') rt.unbind = ub;
+            rt.bindDone = true;
           }
           rt.state = 'active';
           rt.lastError = null;
@@ -349,6 +354,7 @@
       if (typeof rt.unbind === 'function') {
         try { rt.unbind(); } catch (e) { /* 清理异常不阻断停用 */ }
         rt.unbind = null;
+        rt.bindDone = false; // 已真正移除监听，重新启用时需要再次 bind
       }
       if (def.lifecycle && typeof def.lifecycle.deactivate === 'function') {
         try { def.lifecycle.deactivate(rt.ctx); } catch (e) { /* 忽略 */ }
@@ -391,6 +397,7 @@
         services: (meta.services || []).slice(),
         state: rt.state,
         enabled: rt.state === 'active',
+        hasRender: typeof defs[id].render === 'function',
         lastRenderMs: rt.lastRenderMs,
         renderCount: rt.renderCount,
         errorCount: rt.errorCount,
@@ -430,6 +437,7 @@
           try {
             var ub = defs[id].bind(rt.ctx);
             if (typeof ub === 'function') rt.unbind = ub;
+            rt.bindDone = true;
           } catch (e) {
             rt.errorCount += 1;
             rt.lastError = String((e && e.message) || e);
