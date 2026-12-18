@@ -49,14 +49,11 @@ test('SSQ 导航链接与分区一一对应', () => {
   });
 });
 
-test('SSQ 工作台：入口存在且分组链接指向有效分区', () => {
-  assert.match(html, /id="workbench"/);
-  assert.match(html, /id="wbSummary"/);
-  const workbench = html.slice(html.indexOf('id="workbench"'));
-  const sectionIds = new Set(matchAll(html, /<section[^>]*id="([^"]+)"/g));
-  matchAll(workbench, /<a href="#([^"]+)"/g).forEach((id) => {
-    assert.ok(sectionIds.has(id), '工作台链接指向不存在的分区 #' + id);
-  });
+test('SSQ 研究工作台已移除，主内容直接从概览开始', () => {
+  assert.doesNotMatch(html, /id="workbench"/, '研究工作台区块应已删除');
+  assert.doesNotMatch(html, /id="wbSummary"/, '工作台摘要容器应已删除');
+  assert.doesNotMatch(html, /Research Workbench|wb-groups|wb-links/, '不应残留工作台分区或分组');
+  assert.match(html, /<main>\s*<!-- ============ 概览 ============ -->\s*<section class="cards" id="overview"/, '主内容应从概览开始');
 });
 
 test('SSQ HTML 引用的本地资源都存在', () => {

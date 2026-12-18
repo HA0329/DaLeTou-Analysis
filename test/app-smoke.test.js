@@ -33,8 +33,7 @@ test('页面初始化：不抛异常且各面板都有内容', () => {
   const g = env.getEl;
 
   assert.match(text(g('overview')), /数据总期数/, '概览卡片未渲染');
-  assert.match(text(g('wbSummary')), new RegExp('第 ' + rawData[0][0] + ' 期'), '工作台未渲染最新开奖');
-  assert.match(text(g('wbSummary')), /开奖号码/, '工作台号码卡片未渲染');
+  assert.equal(text(g('wbSummary')), '', '研究工作台已移除，不应再渲染摘要');
   assert.match(text(g('pluginRegistry')), /内置插件/, '插件清单未渲染');
   assert.match(text(g('pluginRegistry')), /策略实验实验室/, '实验插件未登记');
   assert.match(text(g('pluginRegistry')), /受控扩展/, '插件清单应说明受控扩展边界');

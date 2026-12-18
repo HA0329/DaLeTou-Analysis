@@ -575,23 +575,6 @@
     updateChip();
   }
 
-  // ---------- 首页工作台 ----------
-  function renderWorkbench() {
-    var box = $('wbSummary');
-    if (!box) return;
-    var latestCtx = Shared.buildLatestContext(state.rows, state.meta);
-    var last = latestCtx ? latestCtx.latest : SAll.lastDraw;
-    var fb = last[2].map(function (n) { return ball(n, 'f', true); }).join('');
-    var bb = last[3].map(function (n) { return ball(n, 'b', true); }).join('');
-    var rangeText = state.range ? '近 ' + S.n + ' 期' : '全部 ' + S.n + ' 期';
-    var updateText = dataUpdateLabel() === '—' ? '内置快照' : dataUpdateLabel();
-    box.innerHTML =
-      '<div class="wb-stat"><div class="k">最新开奖</div><div class="v">第 ' + esc(last[0]) + ' 期</div><div class="s">' + esc(last[1]) + '</div></div>' +
-      '<div class="wb-stat"><div class="k">开奖号码</div><div class="wb-balls">' + fb + '<span class="wb-sep"></span>' + bb + '</div></div>' +
-      '<div class="wb-stat"><div class="k">统计范围</div><div class="v">' + rangeText + '</div><div class="s">快照共 ' + state.rows.length + ' 期</div></div>' +
-      '<div class="wb-stat"><div class="k">数据更新</div><div class="v">' + esc(updateText) + '</div><div class="s">来源：' + esc(currentSourceLabel()) + '</div></div>';
-  }
-
   // ---------- 阶段 6：插件宿主（内核只保留服务装配与调度入口） ----------
   function initPluginHost() {
     pluginHost = null;
@@ -618,7 +601,7 @@
         }
       });
       pluginHost.provide('renderers', {
-        renderOverview: function () { renderWorkbench(); buildOverview(); buildHero(); buildLatest(); buildPoolTrend(); },
+        renderOverview: function () { buildOverview(); buildHero(); buildLatest(); buildPoolTrend(); },
         bindOverview: function () { return null; },
         renderFrequency: function () {
           buildFreq(); buildOmitTables(); buildSum(); buildDist(); buildSpan(); buildRepeat(); buildMod3();
@@ -2372,7 +2355,6 @@
 
   // ---------- 渲染总入口（由插件宿主统一调度） ----------
   function legacyRenderAll() {
-    renderWorkbench();
     buildOverview();
     buildHero();
     buildLatest();

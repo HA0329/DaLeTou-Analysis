@@ -203,7 +203,7 @@ js/game-app.js              通用页面引擎：面板渲染、统计范围、�
 js/feature-registry.js       受控插件注册中心：元信息、依赖拓扑、权限校验、版本兼容与事件总线
 js/plugin-host.js            插件宿主内核：服务注入、权限网关、生命周期、渲染调度、异常隔离与运行时启停
 js/builtin-plugins.js        内置插件入口：汇总 js/plugins/*.js 静态定义（兼容 v2.6 轻量清单入口）
-js/plugins/*.js              8 个功能域插件：研究工作台 / 频率分析 / 可视化 / 奖金工具 / 实验实验室 / 历史记录 / 玩法选号 / 中奖查询
+js/plugins/*.js              8 个功能域插件：概览与最新开奖 / 频率分析 / 可视化 / 奖金工具 / 实验实验室 / 历史记录 / 玩法选号 / 中奖查询
 
 js/dlt-shared.js            大乐透薄包装（game-shared + 大乐透规则）
 js/dlt-sources.js           大乐透数据源适配：新浪 / 官网 / 中彩网 / JSONP / 浏览器兜底
@@ -367,6 +367,12 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 ---
 
 ## 版本
+
+### v3.1.2（特性分支 `feature/feature-registry-v2.6`，删除首页研究工作台）
+
+- 移除大乐透 / 双色球页面顶部的「研究工作台」区块（标题说明、四张摘要小卡、三个主题分组导航），主内容直接从「概览」卡片开始
+- 清理工作台对应的 JS 渲染代码与 CSS 样式；overview-workbench 插件显示名改为「概览与最新开奖」（id 不变）
+- 契约测试与冒烟测试同步更新；统一版本号 3.1.2 / 缓存 `dlt-cache-v3.1.2`
 
 ### v3.1.1（特性分支 `feature/feature-registry-v2.6`，插件中心移入主导航）
 
