@@ -79,6 +79,11 @@
       });
     }
     if (def.configDefaults && typeof def.configDefaults !== 'object') errors.push('configDefaults 必须是对象');
+    ['surfaces', 'services', 'provides'].forEach(function (key) {
+      if (def[key] != null && !Array.isArray(def[key])) errors.push(key + ' 必须是数组');
+    });
+    if (def.surfaces) def.surfaces.forEach(function (s) { if (!isNonEmptyString(s)) errors.push('surfaces 项必须是非空字符串'); });
+    if (def.services) def.services.forEach(function (s) { if (!isNonEmptyString(s)) errors.push('services 项必须是非空字符串'); });
     return errors;
   }
 

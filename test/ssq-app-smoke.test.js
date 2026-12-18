@@ -18,7 +18,11 @@ const rawData = SsqShared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'ssq
 const SCRIPTS = [
   'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js',
   'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js',
-  'js/feature-registry.js', 'js/builtin-plugins.js',
+  'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js',
+  'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js',
+  'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js',
+  'js/plugins/experiment-lab.js', 'js/plugins/history-records.js',
+  'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js',
   'js/pick-lab-core.js', 'js/pick-lab.js',
   'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js',
   'js/game-app.js', 'js/ssq-app.js'

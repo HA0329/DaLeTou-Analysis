@@ -348,6 +348,18 @@ main{max-width:1240px; margin:0 auto; padding:0 22px; counter-reset:panel;}
 .wb-plugin-meta{font-size:11.5px; line-height:1.6; color:var(--muted);}
 .wb-plugin-error{margin-top:5px; font-size:11.5px; color:var(--red, #c62828);}
 .wb-plugin-empty{margin:6px 2px; color:var(--muted); font-size:12.5px;}
+.wb-plugin-card.is-off{opacity:.78;}
+.wb-plugin-actions{margin-top:9px; display:flex; justify-content:flex-end;}
+.wb-plugin-toolbar{display:flex; justify-content:flex-end; margin:-4px 0 10px;}
+.wb-plugin-toggle{appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--muted); border-radius:999px; padding:4px 11px; font-size:11.5px; line-height:1.5; cursor:pointer;}
+.wb-plugin-toggle:hover{border-color:var(--primary); color:var(--primary);}
+.wb-plugin-toolbar .wb-plugin-toggle{border-color:var(--primary); color:var(--primary);}
+.wb-plugin-toggle.is-on{background:var(--primary); border-color:var(--primary); color:#fff;}
+/* 插件停用占位：不销毁原 DOM，仅隐藏内容并显示原因（重新启用不丢状态） */
+.plugin-disabled > *{display:none !important;}
+.plugin-disabled::before{content:"⏸ 插件已停用：" attr(data-plugin-disabled) " · 打开首页「插件中心」可重新启用"; display:block; padding:26px 18px; text-align:center; color:var(--muted); font-size:13px; line-height:1.7; border:1px dashed var(--line); border-radius:14px; background:var(--surface);}
+/* 单个插件渲染出错时的区域提示（不影响其他插件） */
+.plugin-render-error::before{content:"⚠ " attr(data-plugin-error); display:block; padding:10px 14px; margin-bottom:8px; border-radius:10px; background:rgba(198,40,40,.08); color:var(--red, #c62828); font-size:12px; line-height:1.6;}
 
 .latest{display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:15px; padding:14px 16px; background:var(--surface-2); border:1px solid var(--line); border-radius:14px;}
 .latest .info{color:var(--muted); font-size:13px; margin-right:6px;}

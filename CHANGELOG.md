@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0 — 2026-12-18（特性分支 `feature/feature-registry-v2.6`，阶段 6 深度插件化）
+
+### PluginHost 插件宿主内核与 8 个功能域插件
+
+- 新增零依赖 `js/plugin-host.js`：声明式服务注入（插件只能拿到自己声明的 services）、权限网关（data.read / ui.render / experiment.run / config.* / share.export）、setup → bind → render 生命周期、按依赖拓扑顺序调度渲染并单独计时。
+- 错误边界隔离到单个插件：setup / bind / render 抛错只标记该插件异常并给其面板加错误占位，不阻断其他插件；提供宿主事件总线与运行时统计（渲染次数、耗时、异常次数）。
+- 页面初始化、首次渲染、统计范围切换、在线更新后的整页重渲染与 8 类面板事件绑定全部收口到宿主调度；功能拆为 8 个独立静态插件（`js/plugins/overview-workbench.js`、`frequency-analysis.js`、`visualization-core.js`、`prize-tools.js`、`experiment-lab.js`、`history-records.js`、`pick-lab-tool.js`、`number-check.js`），策略实验实验室与玩法选号工具声明依赖频率分析插件。
+- 工作台「插件中心」升级为可交互控制台：展示每个插件的状态、版本、权限、依赖、最近渲染耗时、累计渲染次数与异常统计；支持单插件停用/启用与一键全部启用，被依赖的插件停用会被宿主拒绝；停用后对应面板以占位提示、不参与后续渲染，启停偏好按彩种保存到 localStorage。
+- 宿主模块不可用（或未加载）时自动回退传统渲染并保留原有事件绑定，页面功能不丢失；仍然保持纯静态、零第三方运行时依赖与受控扩展边界，不执行任何远程或第三方在线脚本。
+- 新增 PluginHost 单元测试（服务注入边界、权限拒绝、渲染异常隔离、setup 失败隔离、依赖启停拦截、停用偏好恢复、事件总线）与插件中心交互冒烟测试；DOM 契约、双页冒烟、离线缓存清单与 lint（递归检查 js/plugins）同步更新；统一版本号 `3.0.0` 与 Service Worker 缓存 `dlt-cache-v3.0.0`。
+
 ## 2.6.0 — 2026-12-18（特性分支 `feature/feature-registry-v2.6`，阶段 5 插件系统）
 
 ### 受控轻量插件注册中心：登记、依赖、权限、生命周期与错误隔离

@@ -1,8 +1,12 @@
 /*
- * BuiltInPlugins —— 阶段 5：把既有页面能力登记为受控内置插件。
+ * BuiltInPlugins —— 内置插件入口。
  *
- * 说明：本轮先完成插件清单、依赖、权限与生命周期登记；现有面板渲染仍由主应用保留。
- * 后续迁移时，可把对应计算 / 渲染逻辑逐步移入各插件上下文，而不必重写整个主应用。
+ * 两种消费方式：
+ *   1. definitions()：返回 js/plugins/*.js 静态声明的完整插件定义（含 surfaces / services /
+ *      setup / bind / render），由 PluginHost 调度，是页面实际运行路径。
+ *   2. register(registry)：仅登记元信息清单（阶段 5 的轻量模式），供独立使用 / 兼容测试。
+ *
+ * 边界：只允许同源静态脚本声明的内置插件；不执行第三方在线 JavaScript。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -67,6 +71,14 @@
     ];
   }
 
+  // 阶段 6：完整插件定义（js/plugins/*.js 静态注册到全局队列）
+  function definitions() {
+    var g = (typeof globalThis !== 'undefined') ? globalThis : (typeof window !== 'undefined' ? window : null);
+    var list = g && Array.isArray(g.DaLeTouPluginDefs) ? g.DaLeTouPluginDefs : [];
+    return list.slice();
+  }
+
+  // 阶段 5 兼容入口：只注册元信息并激活（无 render / bind）
   function register(registry, env) {
     if (!registry || typeof registry.register !== 'function') throw new Error('缺少 FeatureRegistry 实例');
     builtInDefs(env).forEach(function (def) { registry.register(def); });
@@ -74,5 +86,5 @@
     return registry.snapshot();
   }
 
-  return { register: register, builtInDefs: builtInDefs };
+  return { register: register, builtInDefs: builtInDefs, definitions: definitions };
 });

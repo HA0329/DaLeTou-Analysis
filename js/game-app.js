@@ -63,7 +63,8 @@
   var predScores = null;
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
   var lastExperiment = null;  // 最近一次策略实验报告（训练段 / 保留段 / 多种子对照）
-  var pluginRegistry = null;  // 阶段 5：受控内置插件注册中心
+  var pluginHost = null;      // 阶段 6：插件宿主内核（调度 render / bind / 启停 / 权限）
+  var PLUGIN_KEY = GAME.id + '_plugins_v1'; // 插件启停偏好（按彩种独立保存）
   var btSeed = 20260101;      // 当前回测种子（可「换一组种子」，换后结果仍可复现）
   var trendRange = 30;
   var trendShowOmit = false;
@@ -549,12 +550,17 @@
     if (!selNum) selNum = { zone: 'f', num: S.frontFreqList[0].num };
   }
 
-  function setData(rows, meta) {
+  // 仅应用数据与统计量，不触发渲染（初始化阶段由插件宿主统一渲染）
+  function applyData(rows, meta) {
     state.rows = rows;
     state.meta = meta;
     window[GAME.globals.currentRows] = rows;
     SAll = Core.computeAll(rows);
     rebuildStats();
+  }
+
+  function setData(rows, meta) {
+    applyData(rows, meta);
     renderAll();
     updateChip();
   }
@@ -582,51 +588,134 @@
       '<div class="wb-stat"><div class="k">开奖号码</div><div class="wb-balls">' + fb + '<span class="wb-sep"></span>' + bb + '</div></div>' +
       '<div class="wb-stat"><div class="k">统计范围</div><div class="v">' + rangeText + '</div><div class="s">快照共 ' + state.rows.length + ' 期</div></div>' +
       '<div class="wb-stat"><div class="k">数据更新</div><div class="v">' + esc(updateText) + '</div><div class="s">来源：' + esc(currentSourceLabel()) + '</div></div>';
-    renderPluginRegistry();
   }
 
-  function initPluginRegistry() {
-    if (!root.FeatureRegistry || !root.BuiltInPlugins) {
-      pluginRegistry = null;
-      return;
-    }
+  // ---------- 阶段 6：插件宿主（内核只保留服务装配与调度入口） ----------
+  function initPluginHost() {
+    pluginHost = null;
+    if (!root.FeatureRegistry || !root.PluginHost || !root.BuiltInPlugins) return;
     try {
-      pluginRegistry = root.FeatureRegistry.create({
+      var saved = recall(PLUGIN_KEY, []);
+      var reg = root.FeatureRegistry.create({
         permissions: root.FeatureRegistry.PERMISSIONS.slice(),
         context: { game: cfg.logTag || GAME.name || '' }
       });
-      root.BuiltInPlugins.register(pluginRegistry, { game: cfg.logTag || '' });
+      pluginHost = root.PluginHost.create({
+        registry: reg,
+        permissions: root.FeatureRegistry.PERMISSIONS.slice(),
+        disabled: Array.isArray(saved) ? saved : [],
+        storage: { set: function (ids) { store(PLUGIN_KEY, ids); } },
+        api: {
+          state: function () { return state; },
+          stats: function () { return S; },
+          allStats: function () { return SAll; },
+          core: function () { return Core; },
+          shared: function () { return Shared; },
+          charts: function () { return Charts; },
+          toast: function (msg, ok, action) { toast(msg, ok, action); }
+        }
+      });
+      pluginHost.provide('renderers', {
+        renderOverview: function () { renderWorkbench(); buildOverview(); buildHero(); buildLatest(); buildPoolTrend(); },
+        bindOverview: function () { return null; },
+        renderFrequency: function () {
+          buildFreq(); buildOmitTables(); buildSum(); buildDist(); buildSpan(); buildRepeat(); buildMod3();
+          if (BZ) buildBackzone();
+        },
+        bindFrequency: function () { return bindFrequencyEvents(); },
+        renderVisualization: function () { buildTrendGrids(); buildMatrix(); buildCooccur(); },
+        bindVisualization: function () { return bindVisualizationEvents(); },
+        renderPrize: function () { buildCombos(); buildPrize(); },
+        renderPrediction: function () { buildPrediction(); },
+        bindPrediction: function () { return bindPredictionEvents(); },
+        renderRecords: function () { renderRecords(); },
+        bindRecords: function () { return bindRecordsEvents(); },
+        setupPick: function () { initPickLab(); },
+        bindPick: function () { return bindPickEvents(); },
+        setupCheck: function () { if (Check) Check.init(); }
+      });
+      root.BuiltInPlugins.definitions().forEach(function (def) { pluginHost.define(def); });
     } catch (e) {
-      pluginRegistry = null;
-      console.error('插件注册中心启动失败，页面仍按内置功能运行：', e);
+      pluginHost = null;
+      console.error('插件宿主启动失败，页面退回传统渲染模式：', e);
     }
   }
 
-  function renderPluginRegistry() {
+  function startPluginHost() {
+    if (!pluginHost) {
+      if (Check) Check.init();
+      initPickLab();
+    } else {
+      var res = pluginHost.start();
+      if (res && res.failed && res.failed.length) console.error('部分插件启动失败：', res.failed);
+    }
+    renderAll();
+  }
+
+  function renderPluginCenter() {
     var box = $('pluginRegistry');
     if (!box) return;
-    if (!pluginRegistry) {
-      box.innerHTML = '<p class="wb-plugin-empty">插件注册模块暂不可用，当前页面仍按内置功能运行。</p>';
+    if (!pluginHost) {
+      box.innerHTML = '<p class="wb-plugin-empty">插件宿主模块不可用，当前页面按传统渲染模式运行。</p>';
       return;
     }
     var categoryLabels = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
-    var statusLabels = { registered: '已登记', installed: '已安装', active: '已启用', deactivated: '已停用', uninstalled: '已卸载', error: '异常' };
-    var plugins = pluginRegistry.snapshot();
+    var statusLabels = { active: '运行中', disabled: '已停用', error: '异常', registered: '已登记' };
+    var plugins = pluginHost.snapshot();
+    var sum = pluginHost.summary();
     var cards = plugins.map(function (p) {
       var deps = Object.keys(p.requires || {});
-      var meta = 'v' + p.version + ' · ' + (statusLabels[p.state] || p.state) + ' · 权限 ' + (p.permissions || []).join('、');
-      return '<div class="wb-plugin-card' + (p.state === 'error' ? ' is-error' : '') + '">' +
+      var stateLabel = statusLabels[p.state] || p.state;
+      var action = p.enabled
+        ? '<button type="button" class="wb-plugin-toggle" data-plugin-toggle="' + esc(p.id) + '">停用</button>'
+        : '<button type="button" class="wb-plugin-toggle is-on" data-plugin-toggle="' + esc(p.id) + '">启用</button>';
+      return '<div class="wb-plugin-card' + (p.state === 'error' ? ' is-error' : '') + (p.state === 'disabled' ? ' is-off' : '') + '">' +
         '<div class="wb-plugin-head"><span class="wb-plugin-name">' + esc(p.name) + '</span>' +
         '<span class="wb-plugin-badge">' + esc(categoryLabels[p.category] || p.category) + '</span></div>' +
         '<div class="wb-plugin-desc">' + esc(p.description) + '</div>' +
-        '<div class="wb-plugin-meta">' + esc(meta) + '</div>' +
+        '<div class="wb-plugin-meta">v' + esc(p.version) + ' · ' + esc(stateLabel) + ' · 权限 ' + esc((p.permissions || []).join('、')) + '</div>' +
         (deps.length ? '<div class="wb-plugin-meta">依赖：' + esc(deps.join('、')) + '</div>' : '') +
-        (p.error ? '<div class="wb-plugin-error">' + esc(p.error) + '</div>' : '') +
+        '<div class="wb-plugin-meta">最近渲染 ' + (p.lastRenderMs || 0) + ' ms · 累计 ' + (p.renderCount || 0) + ' 次</div>' +
+        (p.errorCount ? '<div class="wb-plugin-error">异常 ' + p.errorCount + ' 次' + (p.lastError ? '：' + esc(p.lastError) : '') + '</div>' : '') +
+        '<div class="wb-plugin-actions">' + action + '</div>' +
         '</div>';
     }).join('');
     box.innerHTML =
-      '<div class="wb-plugin-title"><span>内置插件</span><span>' + plugins.length + ' 个 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
+      '<div class="wb-plugin-title"><span>内置插件 · 插件中心</span><span>' + sum.active + ' / ' + sum.total + ' 个运行中 · 宿主调度 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
+      (sum.disabled ? '<div class="wb-plugin-toolbar"><button type="button" class="wb-plugin-toggle is-on" data-plugin-reset="1">全部启用</button></div>' : '') +
       '<div class="wb-plugin-grid">' + cards + '</div>';
+  }
+
+  function togglePlugin(id) {
+    if (!pluginHost) return;
+    var before = pluginHost.getSnapshot(id);
+    if (!before) return;
+    var res = pluginHost.setEnabled(id, !before.enabled);
+    if (!res.ok) {
+      toast(res.reason || '插件操作失败', false);
+    } else {
+      toast((before.enabled ? '已停用插件：' : '已启用插件：') + before.name, true);
+    }
+    renderPluginCenter();
+  }
+
+  function bindPluginCenter() {
+    var box = $('pluginRegistry');
+    if (!box || !box.addEventListener) return;
+    box.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var btn = (t && t.closest) ? t.closest('button') : null;
+      if (!btn || !btn.getAttribute) return;
+      if (btn.getAttribute('data-plugin-reset')) {
+        if (!pluginHost) return;
+        pluginHost.enableAll();
+        renderAll();
+        toast('已启用全部插件', true);
+        return;
+      }
+      var id = btn.getAttribute('data-plugin-toggle');
+      if (id) togglePlugin(id);
+    });
   }
 
   // ---------- 概览卡片 ----------
@@ -2129,8 +2218,8 @@
     }
   }
 
-  // ---------- 渲染总入口 ----------
-  function renderAll() {
+  // ---------- 渲染总入口（由插件宿主统一调度） ----------
+  function legacyRenderAll() {
     renderWorkbench();
     buildOverview();
     buildHero();
@@ -2151,29 +2240,23 @@
     buildPrize();
     buildPrediction();
     renderRecords();
+  }
+
+  function renderAll() {
+    if (pluginHost && pluginHost.isStarted()) {
+      pluginHost.renderAll();
+    } else if (!pluginHost) {
+      legacyRenderAll();
+    }
     renderTrendDetail();
     Charts.redrawAll();
     markScrollableTables();
+    renderPluginCenter();
   }
   function renderTrendDetail() { renderMatrixDetail($('trendDetail')); }
 
-  // ---------- 事件绑定 ----------
-  function bindEvents() {
-    $('btnUpdate').addEventListener('click', doUpdate);
-    if ($('btnSaveData')) $('btnSaveData').addEventListener('click', doSaveData);
-    $('btnReset').addEventListener('click', doReset);
-    $('btnTheme').addEventListener('click', function () {
-      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    });
-    $('globalRange').addEventListener('change', function (ev) { setRange(ev.target.value); });
-    var pickCheckEl = $('pickCheckResult');
-    if (pickCheckEl) pickCheckEl.addEventListener('click', function (ev) {
-      if (ev.target && ev.target.id === 'btnPickCheckMore') {
-        pickCheckExpanded = !pickCheckExpanded;
-        if (lastPicks) pickCheckLatest();
-      }
-    });
-
+  // ---------- 插件事件绑定（由各插件 bind 钩子调用；停用插件后不再重新绑定） ----------
+  function bindVisualizationEvents() {
     // 走势图范围与遗漏显示
     $('trendRangeBar').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-r]');
@@ -2203,7 +2286,9 @@
         renderTrendDetail();
       });
     });
+  }
 
+  function bindFrequencyEvents() {
     // 遗漏表排序
     ['omitFrontTable', 'omitBackTable'].forEach(function (id) {
       $(id).addEventListener('click', function (ev) {
@@ -2216,14 +2301,26 @@
         buildOmitTables();
       });
     });
+  }
 
+  function bindPickEvents() {
+    var pickCheckEl = $('pickCheckResult');
+    if (pickCheckEl) pickCheckEl.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.id === 'btnPickCheckMore') {
+        pickCheckExpanded = !pickCheckExpanded;
+        if (lastPicks) pickCheckLatest();
+      }
+    });
     // 选号
     $('btnRandom').addEventListener('click', function () { renderPicks('random'); });
     $('btnHot').addEventListener('click', function () { renderPicks('hot'); });
     $('btnOmit').addEventListener('click', function () { renderPicks('omit'); });
     $('btnBalance').addEventListener('click', function () { renderPicks('balance'); });
     $('btnCopy').addEventListener('click', copyPicks);
+    $('btnPickCheck').addEventListener('click', pickCheckLatest);
+  }
 
+  function bindPredictionEvents() {
     // 预测方法
     $('predBar').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-m]');
@@ -2244,7 +2341,9 @@
       selectPredMethod(mm);
       toast('已切换预测方法：' + (Core.PRED_METHODS[mm] || {}).name, true);
     });
-    $('btnPickCheck').addEventListener('click', pickCheckLatest);
+  }
+
+  function bindRecordsEvents() {
     // 记录表
     $('recordTable').addEventListener('click', function (ev) {
       var issueEl = ev.target.closest('.rec-issue');
@@ -2266,6 +2365,25 @@
     $('recordCount').addEventListener('change', function (ev) { recPageSize = +ev.target.value; recPage = 0; renderRecords(); });
     $('searchIssue').addEventListener('input', function (ev) { recQuery = ev.target.value.trim(); recPage = 0; renderRecords(); });
     $('btnExportCSV').addEventListener('click', exportCSV);
+  }
+
+  function bindPluginPanelsLegacy() {
+    bindVisualizationEvents();
+    bindFrequencyEvents();
+    bindPickEvents();
+    bindPredictionEvents();
+    bindRecordsEvents();
+  }
+
+  // ---------- 核心事件绑定（全局控件） ----------
+  function bindEvents() {
+    $('btnUpdate').addEventListener('click', doUpdate);
+    if ($('btnSaveData')) $('btnSaveData').addEventListener('click', doSaveData);
+    $('btnReset').addEventListener('click', doReset);
+    $('btnTheme').addEventListener('click', function () {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+    $('globalRange').addEventListener('change', function (ev) { setRange(ev.target.value); });
 
     // 快捷键：/ 聚焦搜索；Esc 关闭 toast
     document.addEventListener('keydown', function (ev) {
@@ -2342,63 +2460,68 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () { Charts.redrawAll(); updateScrollOffset(); markScrollableTables(); }, 200);
     });
+
+    // 宿主不可用时兜底：仍按传统方式绑定各面板事件
+    if (!pluginHost) bindPluginPanelsLegacy();
+  }
+
+  // ---------- 玩法实验室初始化（pick-lab-tool 插件 setup 阶段调用） ----------
+  function initPickLab() {
+    if (!window.PickLab || !$('pickLab')) return;
+    pickLab = window.PickLab.create({
+      root: $('pickLab'),
+      config: {
+        front: { label: FL, max: FRONT_MAX, need: FRONT_PICK, bigThreshold: GAME.front.bigThreshold },
+        back: { label: BL, max: BACK_MAX, need: BACK_PICK, bigThreshold: GAME.back.bigThreshold },
+        price: GAME.price,
+        maxTickets: GAME.maxTickets
+      },
+      getStats: function () {
+        var fo = {}, bo = {};
+        S.frontOmit.forEach(function (r) { fo[r.num] = r.curOmit; });
+        S.backOmit.forEach(function (r) { bo[r.num] = r.curOmit; });
+        return {
+          frontFreq: S.frontFreq, backFreq: S.backFreq,
+          frontOmit: fo, backOmit: bo,
+          frontAvgSum: S.sumStats.avg,
+          backAvgSum: S.backSumStats.avg
+        };
+      },
+      onGenerate: function (notes, meta) {
+        pickCheckExpanded = false;
+        lastPicks = { kind: 'lab', label: meta.label, notes: notes };
+        var box = document.getElementById('pickCheckResult');
+        if (box) box.innerHTML = '';
+      },
+      onInvalidate: function () {
+        if (lastPicks && lastPicks.kind === 'lab') lastPicks = classicPicks;
+        var box = document.getElementById('pickCheckResult');
+        if (box) box.innerHTML = '';
+      },
+      toast: toast
+    });
   }
 
   // ---------- 初始化 ----------
   function init() {
     initTheme();
-    initPluginRegistry();
+    initPluginHost();
     Charts.attachHover();
     bindEvents();
+    bindPluginCenter();
     decoratePanelHeads();
     initModals();
     initScrollProgress();
-    if (Check) Check.init();
 
     state.range = +recall(RANGE_KEY, 0) || 0;
     $('globalRange').value = String(state.range);
 
     var initial = pickInitialRows();
-    setData(initial.rows, initial.meta);
+    applyData(initial.rows, initial.meta);
     updateDataSourceHint();
+    startPluginHost();
+    updateChip();
     renderPicks('random');
-    initPickLab();
-
-    function initPickLab() {
-      if (!window.PickLab || !$('pickLab')) return;
-      pickLab = window.PickLab.create({
-        root: $('pickLab'),
-        config: {
-          front: { label: FL, max: FRONT_MAX, need: FRONT_PICK, bigThreshold: GAME.front.bigThreshold },
-          back: { label: BL, max: BACK_MAX, need: BACK_PICK, bigThreshold: GAME.back.bigThreshold },
-          price: GAME.price,
-          maxTickets: GAME.maxTickets
-        },
-        getStats: function () {
-          var fo = {}, bo = {};
-          S.frontOmit.forEach(function (r) { fo[r.num] = r.curOmit; });
-          S.backOmit.forEach(function (r) { bo[r.num] = r.curOmit; });
-          return {
-            frontFreq: S.frontFreq, backFreq: S.backFreq,
-            frontOmit: fo, backOmit: bo,
-            frontAvgSum: S.sumStats.avg,
-            backAvgSum: S.backSumStats.avg
-          };
-        },
-        onGenerate: function (notes, meta) {
-          pickCheckExpanded = false;
-          lastPicks = { kind: 'lab', label: meta.label, notes: notes };
-          var box = document.getElementById('pickCheckResult');
-          if (box) box.innerHTML = '';
-        },
-        onInvalidate: function () {
-          if (lastPicks && lastPicks.kind === 'lab') lastPicks = classicPicks;
-          var box = document.getElementById('pickCheckResult');
-          if (box) box.innerHTML = '';
-        },
-        toast: toast
-      });
-    }
 
     // 静默检查新数据：优先直连公开开奖接口查最新一页；在线源不可用再退回对比仓库数据文件
     function autoCheckNew() {

@@ -20,7 +20,7 @@ const rawData = Shared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'data.j
 function bootPage(opts) {
   const env = createSandbox(Object.assign({ rawData }, opts));
   vm.createContext(env.sandbox);
-  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/builtin-plugins.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js', 'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js', 'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js', 'js/plugins/experiment-lab.js', 'js/plugins/history-records.js', 'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;
@@ -247,4 +247,51 @@ test('在线更新：直连官网增量合并与渲染', async () => {
   assert.match(chip, new RegExp('官网实时 · ' + (rawData.length + 1) + ' 期'), '更新后数据标签应显示官网实时与新期数，实际：' + chip);
   assert.match(text(env.getEl('latestDraw')), new RegExp(nextIssue), '最新一期应更新');
   assert.match(text(env.getEl('overview')), new RegExp(String(rawData.length + 1) + ' 期'), '概览总期数应更新');
+});
+
+test('插件中心：运行时停用/启用、依赖拦截与全部启用', () => {
+  const storage = {};
+  const env = bootPage({ storage });
+  const panel = env.getEl('pluginRegistry');
+  assert.match(text(panel), /8 \/ 8 个运行中/);
+  const clickAttr = (attrs) => panel.fire('click', {
+    target: { closest: () => ({ getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null) }) }
+  });
+
+  // 停用一个无依赖的叶插件
+  clickAttr({ 'data-plugin-toggle': 'history-records' });
+  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /已停用/);
+  assert.equal(env.getEl('records').classList.contains('plugin-disabled'), true);
+  assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), ['history-records']);
+  assert.match(text(panel), /data-plugin-reset="1"/);
+
+  // 依赖拦截：frequency-analysis 被 experiment-lab / pick-lab-tool 依赖，不能直接停用
+  clickAttr({ 'data-plugin-toggle': 'frequency-analysis' });
+  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(env.getEl('toast').className, /err/);
+  assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), false);
+
+  // 一键恢复全部插件
+  clickAttr({ 'data-plugin-reset': '1' });
+  assert.match(text(panel), /8 \/ 8 个运行中/);
+  assert.equal(env.getEl('records').classList.contains('plugin-disabled'), false);
+  assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), []);
+  assert.match(text(env.getEl('recordTable')), /开奖日期/);
+});
+
+test('插件中心：上次停用的插件刷新后保持停用占位，可再次启用', () => {
+  const storage = { dlt_plugins_v1: JSON.stringify(['history-records']) };
+  const env = bootPage({ storage });
+  const panel = env.getEl('pluginRegistry');
+  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.equal(env.getEl('records').classList.contains('plugin-disabled'), true);
+
+  panel.fire('click', {
+    target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-toggle' ? 'history-records' : null) }) }
+  });
+  assert.match(text(panel), /8 \/ 8 个运行中/);
+  assert.equal(env.getEl('records').classList.contains('plugin-disabled'), false);
+  assert.match(text(env.getEl('recordTable')), /开奖日期/);
+  assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), []);
 });
