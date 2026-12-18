@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
 <meta name="theme-color" content="#9d0a22">
-<meta name="version" content="3.1.0">
+<meta name="version" content="3.1.1">
 <title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=3.1.0">
+<link rel="stylesheet" href="css/styles.css?v=3.1.1">
 </head>
 <body>
 
@@ -72,6 +72,7 @@
       <a href="#pick" data-sec="pick">玩法实验室</a>
       <a href="#predict" data-sec="predict">预测</a>
       <a href="#records" data-sec="records">记录</a>
+      <a href="#plugins" data-sec="plugins">插件中心</a>
       <a href="#donate" data-sec="donate">支持</a>
     </nav>
   </div>
@@ -146,10 +147,10 @@
           <a href="#pick">玩法实验室</a>
           <a href="#predict">策略回测</a>
           <a href="#rules">玩法规则</a>
+          <a href="#plugins">插件中心</a>
         </div>
       </div>
     </nav>
-    <div class="wb-plugins" id="pluginRegistry" aria-label="插件中心"></div>
   </div>
 
   <!-- ============ 概览 ============ -->
@@ -573,6 +574,14 @@
     </div>
   </section>
 
+  <!-- ============ 插件中心 ============ -->
+  <section class="panel" id="plugins" data-sec="plugins">
+    <div class="panel-head"><h2>🧩 插件中心</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="wb-plugins" id="pluginRegistry" aria-label="插件中心"></div>
+    </div>
+  </section>
+
   <!-- ============ 赞赏 ============ -->
   <section class="panel" id="donate" data-sec="donate">
     <div class="panel-head"><h2>☕ 赞赏支持</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
@@ -630,7 +639,7 @@
 
 <footer>
   <div class="footer-top">
-    <span class="site-version" id="siteVersion">v3.1.0</span>
+    <span class="site-version" id="siteVersion">v3.1.1</span>
     <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
     <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
   </div>
@@ -639,32 +648,32 @@
   <p class="mt8">数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
-<script defer src="data.js?v=3.1.0"></script>
-<script defer src="js/game-rules.js?v=3.1.0"></script>
-<script defer src="js/game-shared.js?v=3.1.0"></script>
-<script defer src="js/dlt-shared.js?v=3.1.0"></script>
-<script defer src="js/dlt-sources.js?v=3.1.0"></script>
-<script defer src="js/game-core.js?v=3.1.0"></script>
-<script defer src="js/dlt-core.js?v=3.1.0"></script>
-<script defer src="js/dlt-charts.js?v=3.1.0"></script>
-<script defer src="js/feature-registry.js?v=3.1.0"></script>
-<script defer src="js/plugin-host.js?v=3.1.0"></script>
-<script defer src="js/builtin-plugins.js?v=3.1.0"></script>
-<script defer src="js/plugins/overview-workbench.js?v=3.1.0"></script>
-<script defer src="js/plugins/frequency-analysis.js?v=3.1.0"></script>
-<script defer src="js/plugins/visualization-core.js?v=3.1.0"></script>
-<script defer src="js/plugins/prize-tools.js?v=3.1.0"></script>
-<script defer src="js/plugins/experiment-lab.js?v=3.1.0"></script>
-<script defer src="js/plugins/history-records.js?v=3.1.0"></script>
-<script defer src="js/plugins/pick-lab-tool.js?v=3.1.0"></script>
-<script defer src="js/plugins/number-check.js?v=3.1.0"></script>
-<script defer src="js/pick-lab-core.js?v=3.1.0"></script>
-<script defer src="js/pick-lab.js?v=3.1.0"></script>
-<script defer src="js/game-check.js?v=3.1.0"></script>
-<script defer src="js/dlt-check.js?v=3.1.0"></script>
-<script defer src="js/game-share.js?v=3.1.0"></script>
-<script defer src="js/dlt-share.js?v=3.1.0"></script>
-<script defer src="js/game-app.js?v=3.1.0"></script>
-<script defer src="js/dlt-app.js?v=3.1.0"></script>
+<script defer src="data.js?v=3.1.1"></script>
+<script defer src="js/game-rules.js?v=3.1.1"></script>
+<script defer src="js/game-shared.js?v=3.1.1"></script>
+<script defer src="js/dlt-shared.js?v=3.1.1"></script>
+<script defer src="js/dlt-sources.js?v=3.1.1"></script>
+<script defer src="js/game-core.js?v=3.1.1"></script>
+<script defer src="js/dlt-core.js?v=3.1.1"></script>
+<script defer src="js/dlt-charts.js?v=3.1.1"></script>
+<script defer src="js/feature-registry.js?v=3.1.1"></script>
+<script defer src="js/plugin-host.js?v=3.1.1"></script>
+<script defer src="js/builtin-plugins.js?v=3.1.1"></script>
+<script defer src="js/plugins/overview-workbench.js?v=3.1.1"></script>
+<script defer src="js/plugins/frequency-analysis.js?v=3.1.1"></script>
+<script defer src="js/plugins/visualization-core.js?v=3.1.1"></script>
+<script defer src="js/plugins/prize-tools.js?v=3.1.1"></script>
+<script defer src="js/plugins/experiment-lab.js?v=3.1.1"></script>
+<script defer src="js/plugins/history-records.js?v=3.1.1"></script>
+<script defer src="js/plugins/pick-lab-tool.js?v=3.1.1"></script>
+<script defer src="js/plugins/number-check.js?v=3.1.1"></script>
+<script defer src="js/pick-lab-core.js?v=3.1.1"></script>
+<script defer src="js/pick-lab.js?v=3.1.1"></script>
+<script defer src="js/game-check.js?v=3.1.1"></script>
+<script defer src="js/dlt-check.js?v=3.1.1"></script>
+<script defer src="js/game-share.js?v=3.1.1"></script>
+<script defer src="js/dlt-share.js?v=3.1.1"></script>
+<script defer src="js/game-app.js?v=3.1.1"></script>
+<script defer src="js/dlt-app.js?v=3.1.1"></script>
 </body>
 </html>

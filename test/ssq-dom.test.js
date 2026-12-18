@@ -123,3 +123,26 @@ test('SSQ Service Worker 缓存清单包含双色球 manifest', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(sw.includes('dlt-cache-v' + pkg.version), '缓存名应与 package.json 版本一致');
 });
+
+test('SSQ 插件中心：位于记录与支持之间，且在导航栏有独立入口', () => {
+  const navBlock = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+  const navSecs = matchAll(navBlock, /data-sec="([^"]+)"/g);
+  const i = navSecs.indexOf('plugins');
+  assert.ok(i > 0, '主导航缺少插件中心入口');
+  assert.equal(navSecs[i - 1], 'records', '导航：插件中心应排在记录之后');
+  assert.equal(navSecs[i + 1], 'donate', '导航：插件中心应排在支持之前');
+  assert.match(navBlock, /<a href="#plugins" data-sec="plugins">插件中心<\/a>/, '导航栏应显示插件中心入口');
+
+  const sectionIds = matchAll(html, /<section[^>]*id="([^"]+)"/g);
+  const si = sectionIds.indexOf('plugins');
+  assert.ok(si > 0, '页面缺少插件中心分区 section#plugins');
+  assert.equal(sectionIds[si - 1], 'records', '页面分区：插件中心应在记录之后');
+  assert.equal(sectionIds[si + 1], 'donate', '页面分区：插件中心应在支持之前');
+
+  const wb = html.slice(html.indexOf('id="workbench"'), html.indexOf('id="overview"'));
+  assert.ok(!wb.includes('id="pluginRegistry"'), '插件中心不应再嵌在工作台里');
+  assert.equal(html.split('id="pluginRegistry"').length - 1, 1, '插件中心容器全页只能有一个');
+  const pluginsSec = html.slice(html.indexOf('id="plugins"'), html.indexOf('id="donate"'));
+  assert.match(pluginsSec, /id="pluginRegistry"/, '插件中心容器应位于 section#plugins 内');
+  assert.match(pluginsSec, /panel-toggle/, '插件中心面板应支持与其他面板一致的折叠交互');
+});

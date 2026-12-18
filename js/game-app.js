@@ -758,7 +758,7 @@
       : '';
     box.innerHTML =
       '<div class="wb-plugin-bar">' +
-        '<div class="wb-plugin-title"><span class="wb-plugin-heading">内置插件 · 插件中心</span>' +
+        '<div class="wb-plugin-title"><span class="wb-plugin-heading">内置插件</span>' +
         '<span class="wb-plugin-count" aria-live="polite">' + sum.active + ' / ' + sum.total + ' 个运行中 · 宿主调度 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
         resetBtn +
       '</div>' +

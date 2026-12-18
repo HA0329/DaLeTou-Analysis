@@ -336,11 +336,11 @@ main{max-width:1240px; margin:0 auto; padding:0 22px; counter-reset:panel;}
 .wb-links a{display:inline-flex; align-items:center; padding:6px 10px; border-radius:9px; background:var(--chip); color:var(--chip-ink); font-size:12.5px; text-decoration:none;}
 .wb-links a:hover{background:var(--surface-3); color:var(--ink);}
 /* 插件中心（v3.1.0 平台级管理面板：标题栏 / 搜索 / 状态筛选 / 开关卡片） */
-.wb-plugins{margin-top:16px;}
+.wb-plugins{margin-top:0;}
 .wb-plugin-bar{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin:0 2px 10px;}
 .wb-plugin-title{display:flex; flex-direction:column; gap:3px; margin:0; font-size:13px; font-weight:700; min-width:0;}
-.wb-plugin-heading{display:inline-flex; align-items:center; gap:7px; font-size:14px; letter-spacing:.2px; color:var(--ink);}
-.wb-plugin-heading::before{content:''; width:4px; height:14px; border-radius:2px; background:var(--blue); display:inline-block;}
+.wb-plugin-heading{display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; letter-spacing:.8px; color:var(--blue);}
+.wb-plugin-heading::before{content:''; width:3px; height:11px; border-radius:2px; background:var(--blue); display:inline-block;}
 .wb-plugin-count{font-size:11.5px; font-weight:500; color:var(--muted); line-height:1.5;}
 .wb-plugin-reset{flex:0 0 auto; appearance:none; border:1px solid var(--blue); background:var(--blue); color:#fff; border-radius:999px; padding:6px 13px; font-size:12px; line-height:1.4; font-weight:600; cursor:pointer; white-space:nowrap;}
 .wb-plugin-reset:hover{background:var(--blue-d); border-color:var(--blue-d);}
@@ -1097,9 +1097,9 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
   .wb-groups{margin-top:10px; gap:10px;}
   .wb-group{padding:12px;}
   .wb-links a{min-height:34px; padding:6px 9px; font-size:12px;}
-  .wb-plugins{margin-top:10px;}
+  .wb-plugins{margin-top:0;}
   .wb-plugin-bar{gap:8px;}
-  .wb-plugin-heading{font-size:13.5px;}
+  .wb-plugin-heading{font-size:12px;}
   .wb-plugin-reset{padding:7px 12px;}
   .wb-plugin-controls{gap:6px; margin-bottom:10px;}
   .wb-plugin-search{flex:1 1 100%;}
