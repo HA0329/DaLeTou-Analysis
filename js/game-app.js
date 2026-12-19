@@ -62,6 +62,11 @@
   var predMethod = 'ensemble';
   var predScores = null;
   var lastBacktest = null;    // 最近一次回测结果（供预测面板引用「该方法的回测表现」）
+  var lastExperiment = null;  // 最近一次策略实验报告（训练段 / 保留段 / 多种子对照）
+  var pluginHost = null;      // 阶段 6：插件宿主内核（调度 render / bind / 启停 / 权限）
+  var pluginQuery = '';       // 插件中心搜索关键词（会话内有效）
+  var pluginFilter = 'all';   // 插件中心状态筛选：all / active / disabled / error
+  var PLUGIN_KEY = GAME.id + '_plugins_v1'; // 插件启停偏好（按彩种独立保存）
   var btSeed = 20260101;      // 当前回测种子（可「换一组种子」，换后结果仍可复现）
   var trendRange = 30;
   var trendShowOmit = false;
@@ -78,6 +83,7 @@
   function fmtNum(n) { return Shared.fmtNum(n); }
   function fmtMoney(n) { return Shared.fmtMoney(n); }
   function pct(x, d) { return (x * 100).toFixed(d == null ? 2 : d) + '%'; }
+  function pValueText(p) { return p < 0.0001 ? '<0.0001' : Number(p).toFixed(4); }
 
   function toast(msg, ok, action) {
     var t = $('toast');
@@ -546,12 +552,17 @@
     if (!selNum) selNum = { zone: 'f', num: S.frontFreqList[0].num };
   }
 
-  function setData(rows, meta) {
+  // 仅应用数据与统计量，不触发渲染（初始化阶段由插件宿主统一渲染）
+  function applyData(rows, meta) {
     state.rows = rows;
     state.meta = meta;
     window[GAME.globals.currentRows] = rows;
     SAll = Core.computeAll(rows);
     rebuildStats();
+  }
+
+  function setData(rows, meta) {
+    applyData(rows, meta);
     renderAll();
     updateChip();
   }
@@ -562,6 +573,284 @@
     rebuildStats();
     renderAll();
     updateChip();
+  }
+
+  // ---------- 阶段 6：插件宿主（内核只保留服务装配与调度入口） ----------
+  function initPluginHost() {
+    pluginHost = null;
+    if (!root.FeatureRegistry || !root.PluginHost || !root.BuiltInPlugins) return;
+    try {
+      var saved = recall(PLUGIN_KEY, []);
+      var reg = root.FeatureRegistry.create({
+        permissions: root.FeatureRegistry.PERMISSIONS.slice(),
+        context: { game: cfg.logTag || GAME.name || '' }
+      });
+      pluginHost = root.PluginHost.create({
+        registry: reg,
+        permissions: root.FeatureRegistry.PERMISSIONS.slice(),
+        disabled: Array.isArray(saved) ? saved : [],
+        storage: { set: function (ids) { store(PLUGIN_KEY, ids); } },
+        api: {
+          state: function () { return state; },
+          stats: function () { return S; },
+          allStats: function () { return SAll; },
+          core: function () { return Core; },
+          shared: function () { return Shared; },
+          charts: function () { return Charts; },
+          toast: function (msg, ok, action) { toast(msg, ok, action); }
+        }
+      });
+      pluginHost.provide('renderers', {
+        renderOverview: function () { buildOverview(); buildHero(); buildLatest(); buildPoolTrend(); },
+        bindOverview: function () { return null; },
+        renderFrequency: function () {
+          buildFreq(); buildOmitTables(); buildSum(); buildDist(); buildSpan(); buildRepeat(); buildMod3();
+          if (BZ) buildBackzone();
+        },
+        bindFrequency: function () { return bindFrequencyEvents(); },
+        renderVisualization: function () { buildTrendGrids(); buildMatrix(); buildCooccur(); },
+        bindVisualization: function () { return bindVisualizationEvents(); },
+        renderPrize: function () { buildCombos(); buildPrize(); },
+        renderPrediction: function () { buildPrediction(); },
+        bindPrediction: function () { return bindPredictionEvents(); },
+        renderRecords: function () { renderRecords(); },
+        bindRecords: function () { return bindRecordsEvents(); },
+        setupPick: function () { initPickLab(); },
+        bindPick: function () { return bindPickEvents(); },
+        setupCheck: function () { if (Check) Check.init(); }
+      });
+      root.BuiltInPlugins.definitions().forEach(function (def) { pluginHost.define(def); });
+    } catch (e) {
+      pluginHost = null;
+      console.error('插件宿主启动失败，页面退回传统渲染模式：', e);
+    }
+  }
+
+  function startPluginHost() {
+    if (!pluginHost) {
+      if (Check) Check.init();
+      initPickLab();
+    } else {
+      var res = pluginHost.start();
+      if (res && res.failed && res.failed.length) console.error('部分插件启动失败：', res.failed);
+    }
+    renderAll();
+  }
+
+  // ---------- 插件中心（平台级控制台：搜索 / 筛选 / 开关 / 全部启用） ----------
+  var PLUGIN_ICONS = {
+    'overview-workbench': { g: '📊', tone: 'blue' },
+    'frequency-analysis': { g: '🔢', tone: 'red' },
+    'visualization-core': { g: '📈', tone: 'blue' },
+    'prize-tools': { g: '🏆', tone: 'green' },
+    'experiment-lab': { g: '🧪', tone: 'green' },
+    'history-records': { g: '🗂️', tone: 'slate' },
+    'pick-lab-tool': { g: '🎯', tone: 'red' },
+    'number-check': { g: '🔍', tone: 'blue' }
+  };
+  var PLUGIN_CATS = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
+  var PLUGIN_STATES = { active: '运行中', disabled: '已停用', error: '异常', registered: '已登记' };
+
+  function pluginCardHtml(p, nameMap) {
+    var deps = Object.keys(p.requires || {});
+    var icon = PLUGIN_ICONS[p.id] || { g: '🧩', tone: 'slate' };
+    var st = (p.state === 'active' || p.state === 'disabled' || p.state === 'error') ? p.state : 'registered';
+    var enabled = st === 'active';
+    var stateLabel = PLUGIN_STATES[st] || st;
+    var switchTitle = enabled ? '点击停用' : (st === 'error' ? '点击重试' : '点击启用');
+    var switchLabel = enabled ? '停用插件：' : (st === 'error' ? '重试插件：' : '启用插件：');
+    var tags = '<span class="wb-plugin-tag wb-plugin-tag-cat">' + esc(PLUGIN_CATS[p.category] || p.category) + '</span>';
+    (p.permissions || []).forEach(function (perm) {
+      tags += '<span class="wb-plugin-tag" title="声明权限">' + esc(perm) + '</span>';
+    });
+    deps.forEach(function (depId) {
+      tags += '<span class="wb-plugin-tag wb-plugin-tag-dep" title="' + esc(depId) + '">依赖 ' + esc(nameMap[depId] || depId) + '</span>';
+    });
+    return '<article class="wb-plugin-card' + (st === 'error' ? ' is-error' : '') + (st === 'disabled' ? ' is-off' : '') + '" data-plugin-card="' + esc(p.id) + '">' +
+      '<div class="wb-plugin-head">' +
+        '<span class="wb-plugin-icon tone-' + icon.tone + '" aria-hidden="true">' + icon.g + '</span>' +
+        '<div class="wb-plugin-idbox">' +
+          '<div class="wb-plugin-name-row"><h3 class="wb-plugin-name">' + esc(p.name) + '</h3>' +
+          '<span class="wb-plugin-state st-' + st + '"><i aria-hidden="true"></i>' + esc(stateLabel) + '</span></div>' +
+          '<div class="wb-plugin-id">' + esc(p.id) + ' · v' + esc(p.version) + '</div>' +
+        '</div>' +
+        '<button type="button" class="wb-switch' + (enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" aria-label="' + switchLabel + esc(p.name) + '" title="' + switchTitle + '" data-plugin-toggle="' + esc(p.id) + '"><span class="wb-switch-thumb" aria-hidden="true"></span></button>' +
+      '</div>' +
+      '<p class="wb-plugin-desc">' + esc(p.description) + '</p>' +
+      '<div class="wb-plugin-tags">' + tags + '</div>' +
+      '<div class="wb-plugin-foot">' +
+        (p.hasRender
+          ? '<span class="wb-plugin-stat">最近渲染 ' + (p.lastRenderMs || 0) + ' ms</span><span class="wb-plugin-stat">累计 ' + (p.renderCount || 0) + ' 次</span>'
+          : '<span class="wb-plugin-stat">按需交互</span><span class="wb-plugin-stat">无独立渲染输出</span>') +
+      '</div>' +
+      (p.errorCount ? '<div class="wb-plugin-error">异常 ' + p.errorCount + ' 次' + (p.lastError ? '：' + esc(p.lastError) : '') + '</div>' : '') +
+      '</article>';
+  }
+
+  function renderPluginCardsHtml(plugins, nameMap) {
+    var q = pluginQuery.trim().toLowerCase();
+    var list = plugins.filter(function (p) {
+      if (pluginFilter === 'active' && p.state !== 'active') return false;
+      if (pluginFilter === 'disabled' && p.state !== 'disabled') return false;
+      if (pluginFilter === 'error' && p.state !== 'error') return false;
+      if (!q) return true;
+      var depText = Object.keys(p.requires || {}).map(function (d) { return d + ' ' + (nameMap[d] || ''); }).join(' ');
+      var hay = [p.id, p.name, p.description, PLUGIN_CATS[p.category] || p.category, (p.permissions || []).join(' '), depText].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    if (!list.length) {
+      return '<div class="wb-plugin-empty">' +
+        '<div class="wb-plugin-empty-ico" aria-hidden="true">🔍</div>' +
+        '<div class="wb-plugin-empty-title">没有匹配的插件</div>' +
+        '<p class="wb-plugin-empty-desc">当前搜索或筛选条件下没有插件，<button type="button" class="wb-plugin-linkbtn" data-plugin-clear="1">清除搜索与筛选</button></p>' +
+        '</div>';
+    }
+    return list.map(function (p) { return pluginCardHtml(p, nameMap); }).join('');
+  }
+
+  function renderPluginCenter() {
+    var box = $('pluginRegistry');
+    if (!box) return;
+    if (!pluginHost) {
+      box.innerHTML = '<p class="wb-plugin-empty">插件宿主模块不可用，当前页面按传统渲染模式运行。</p>';
+      return;
+    }
+    var plugins = pluginHost.snapshot();
+    var sum = pluginHost.summary();
+    var nameMap = {};
+    plugins.forEach(function (p) { nameMap[p.id] = p.name; });
+    var counts = { all: plugins.length, active: 0, disabled: 0, error: 0 };
+    plugins.forEach(function (p) {
+      if (p.state === 'active') counts.active += 1;
+      else if (p.state === 'disabled') counts.disabled += 1;
+      else if (p.state === 'error') counts.error += 1;
+    });
+    var chipDefs = [
+      { k: 'all', label: '全部' },
+      { k: 'active', label: '运行中' },
+      { k: 'disabled', label: '已停用' },
+      { k: 'error', label: '异常' }
+    ];
+    var chips = chipDefs.map(function (c) {
+      var on = pluginFilter === c.k;
+      return '<button type="button" class="wb-plugin-chip' + (on ? ' is-active' : '') + '" data-plugin-filter="' + c.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        esc(c.label) + '<span class="wb-plugin-chip-n">' + counts[c.k] + '</span></button>';
+    }).join('');
+    var resetBtn = counts.disabled
+      ? '<button type="button" class="wb-plugin-reset" data-plugin-reset="1">全部启用</button>'
+      : '';
+    box.innerHTML =
+      '<div class="wb-plugin-bar">' +
+        '<div class="wb-plugin-title"><span class="wb-plugin-heading">内置插件</span>' +
+        '<span class="wb-plugin-count" aria-live="polite">' + sum.active + ' / ' + sum.total + ' 个运行中 · 宿主调度 · 仅受控扩展，不执行第三方在线脚本</span></div>' +
+        resetBtn +
+      '</div>' +
+      '<div class="wb-plugin-controls">' +
+        '<label class="wb-plugin-search">' +
+          '<svg class="wb-plugin-search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5 21 21"></path></svg>' +
+          '<input type="search" class="wb-plugin-search-input" data-plugin-search="1" placeholder="搜索插件名称、功能或权限…" aria-label="搜索插件" autocomplete="off" spellcheck="false" value="' + esc(pluginQuery) + '">' +
+        '</label>' +
+        '<div class="wb-plugin-filters" role="group" aria-label="按状态筛选插件">' + chips + '</div>' +
+      '</div>' +
+      '<div class="wb-plugin-grid" id="pluginCards">' + renderPluginCardsHtml(plugins, nameMap) + '</div>';
+  }
+
+  // 搜索输入时只刷新卡片区，不重建搜索框，避免输入失焦
+  function refreshPluginCards() {
+    var grid = $('pluginCards');
+    if (!grid || !pluginHost) return;
+    var plugins = pluginHost.snapshot();
+    var nameMap = {};
+    plugins.forEach(function (p) { nameMap[p.id] = p.name; });
+    grid.innerHTML = renderPluginCardsHtml(plugins, nameMap);
+  }
+
+  // 启用插件时自动按依赖链先启用所需前置插件（平台级交互：不再要求用户手动逐个启用）
+  function enablePluginWithDeps(id, extra) {
+    var snapshot = pluginHost.getSnapshot(id);
+    if (!snapshot) return { ok: false, reason: '插件不存在：' + id };
+    var reqs = Object.keys(snapshot.requires || {});
+    for (var i = 0; i < reqs.length; i++) {
+      var depId = reqs[i];
+      var dep = pluginHost.getSnapshot(depId);
+      if (dep && !dep.enabled) {
+        var r = enablePluginWithDeps(depId, extra);
+        if (!r.ok) return r;
+        if (extra.indexOf(depId) < 0) extra.push(depId);
+      }
+    }
+    return pluginHost.setEnabled(id, true);
+  }
+
+  function togglePlugin(id) {
+    if (!pluginHost) return;
+    var before = pluginHost.getSnapshot(id);
+    if (!before) return;
+    var res;
+    var extra = [];
+    if (before.enabled) {
+      res = pluginHost.setEnabled(id, false);
+    } else {
+      res = enablePluginWithDeps(id, extra);
+    }
+    if (!res.ok) {
+      toast(res.reason || '插件操作失败', false);
+    } else {
+      var extraNames = extra.map(function (depId) {
+        var s = pluginHost.getSnapshot(depId);
+        return s ? s.name : depId;
+      });
+      toast((before.enabled ? '已停用插件：' : '已启用插件：') + before.name +
+        (extraNames.length ? '（已自动启用依赖：' + extraNames.join('、') + '）' : ''), true);
+    }
+    renderPluginCenter();
+  }
+
+  function bindPluginCenter() {
+    var box = $('pluginRegistry');
+    if (!box || !box.addEventListener) return;
+    box.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var btn = (t && t.closest) ? t.closest('button') : null;
+      if (!btn || !btn.getAttribute) return;
+      if (btn.getAttribute('data-plugin-reset')) {
+        if (!pluginHost) return;
+        var res = pluginHost.enableAll();
+        var allOk = res.every(function (x) { return x.result && x.result.ok; });
+        renderAll();
+        toast(allOk ? '已启用全部插件' : '部分插件启用失败，请检查插件状态', allOk);
+        return;
+      }
+      var filterId = btn.getAttribute('data-plugin-filter');
+      if (filterId) {
+        pluginFilter = filterId;
+        renderPluginCenter();
+        return;
+      }
+      if (btn.getAttribute('data-plugin-clear')) {
+        pluginQuery = '';
+        pluginFilter = 'all';
+        renderPluginCenter();
+        return;
+      }
+      var id = btn.getAttribute('data-plugin-toggle');
+      if (id) togglePlugin(id);
+    });
+    box.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (!t || !t.getAttribute || t.getAttribute('data-plugin-search') === null) return;
+      pluginQuery = String(t.value || '');
+      refreshPluginCards();
+    });
+    box.addEventListener('keydown', function (ev) {
+      var t = ev.target;
+      if (!t || !t.getAttribute || t.getAttribute('data-plugin-search') === null) return;
+      if (ev.key === 'Escape') {
+        pluginQuery = '';
+        t.value = '';
+        refreshPluginCards();
+      }
+    });
   }
 
   // ---------- 概览卡片 ----------
@@ -911,10 +1200,22 @@
       });
     });
 
+    function testLine(label, t) {
+      var verdict = t.pValue < 0.05 ? '与均匀随机模型存在统计偏离' : '未见明显偏离';
+      return '<div class="stat-test-item"><div class="k">' + esc(label) + '</div>' +
+        '<div class="v">χ²=' + esc(t.statistic) + '，df=' + esc(t.df) + '，p=' + esc(pValueText(t.pValue)) + '</div>' +
+        '<div class="s">' + esc(verdict) + '；仅描述历史样本，不代表下期更容易出现</div></div>';
+    }
+    $('freqTest').innerHTML =
+      '<div class="stat-test-box"><h3>均匀性检验（对照理论随机抽取）</h3>' +
+      '<div class="stat-test-grid">' + testLine(FL, S.freqTest.front) + testLine(BL, S.freqTest.back) + '</div>' +
+      '<p class="rules-note">号码级比较已使用 Bonferroni 多重检验校正；显著性只说明历史分布偏离，不能作为选号或中奖承诺。</p></div>';
+
     function rankList(arr, zone) {
       return '<ul class="rank-list">' + arr.map(function (x, i) {
+        var badge = x.significant ? '<span class="badge warn">校正偏离</span>' : '';
         return '<li><span class="rk">' + (i + 1) + '</span>' + ball(x.num, zone, true) +
-          '<span class="fw6">' + pad2(x.num) + '</span><span class="cnt">' + x.count + ' 次 / ' + (x.count / S.n * 100).toFixed(2) + '%</span></li>';
+          '<span class="fw6">' + pad2(x.num) + '</span><span class="cnt">' + x.count + ' 次 / ' + pct(x.rate) + '（95% CI ' + pct(x.ciLow) + '–' + pct(x.ciHigh) + '）</span>' + badge + '</li>';
       }).join('') + '</ul>';
     }
     $('frontHotList').innerHTML = rankList(S.frontFreqList.slice(0, 10), 'f');
@@ -1320,9 +1621,10 @@
     });
     $('coTopList').innerHTML = '<ul class="rank-list">' + S.coTop.slice(0, 10).map(function (x, idx) {
       var ratio = S.pairExpected ? (x.count / S.pairExpected) : 0;
+      var badge = x.significant ? '<span class="badge warn">校正后显著偏离</span>' : '';
       return '<li><span class="rk">' + (idx + 1) + '</span>' + ball(x.a, 'f', true) + ball(x.b, 'f', true) +
         '<span class="fw6">' + pad2(x.a) + ' + ' + pad2(x.b) + '</span>' +
-        '<span class="cnt">' + x.count + ' 次 · 期望的 ' + ratio.toFixed(2) + ' 倍</span></li>';
+        '<span class="cnt">' + x.count + ' 次 · 期望 ' + x.expected + ' · 期望的 ' + ratio.toFixed(2) + ' 倍 · 校正 p=' + pValueText(x.adjustedP) + '</span>' + badge + '</li>';
     }).join('') + '</ul>';
   }
 
@@ -1669,6 +1971,107 @@
     }, 30);
   }
 
+  // ---------- 阶段 4：策略实验报告（训练段 / 保留段、多种子、随机对照） ----------
+  function expInt(id, dflt) {
+    var el = $(id);
+    var n = parseInt(el && el.value, 10);
+    return isFinite(n) ? n : dflt;
+  }
+
+  function expSegmentCell(seg) {
+    if (!seg || !seg.sample) return '<span class="dim-color">样本不足</span>';
+    return pct(seg.winRate, 1) +
+      '<span class="dim fs11"> · CI ' + pct(seg.ci.lo, 1) + '–' + pct(seg.ci.hi, 1) +
+      ' · ' + seg.sample + ' 注</span>';
+  }
+
+  function expVerdictClass(verdict) {
+    if (/反转|不稳定/.test(verdict)) return 'cold';
+    if (/优势/.test(verdict)) return 'good';
+    if (/未优于/.test(verdict)) return 'norm';
+    return 'warn';
+  }
+
+  function renderExperiment() {
+    var res = lastExperiment;
+    if (!res) return;
+    var seedLabel = $('expSeedLabel');
+    if (seedLabel) seedLabel.textContent = res.available ? '种子 ' + res.seeds.join(' / ') : '';
+
+    if (!res.available) {
+      $('expSummary').innerHTML = '<div class="exp-summary"><div class="exp-card"><b>样本不足</b><span>' + esc(res.reason) + '</span></div></div>';
+      $('expTable').innerHTML = '<tr><td colspan="8" class="dim-color">当前历史数据不足以运行保留段实验，请减少保留集或等待更多开奖记录。</td></tr>';
+      $('expWarning').textContent = '历史样本不足时不要解释为策略失效；本报告只做样本对照，不构成投注建议或中奖预测。';
+      return;
+    }
+
+    var totalSample = res.methods.reduce(function (sum, m) { return sum + m.sample; }, 0);
+    var baseline = res.baseline;
+    $('expSummary').innerHTML =
+      '<div class="exp-summary">' +
+        '<div class="exp-card"><b>历史样本</b><span>' + res.totalRows + ' 期</span></div>' +
+        '<div class="exp-card"><b>保留集</b><span>' + res.holdoutPeriods + ' 期 · 样本外检查</span></div>' +
+        '<div class="exp-card"><b>训练 / 对照段</b><span>' + res.tuningPeriods + ' 期</span></div>' +
+        '<div class="exp-card"><b>重复种子</b><span>' + res.seedCount + ' 组 · 固定可复现</span></div>' +
+        '<div class="exp-card"><b>实验注数</b><span>' + totalSample + ' 注</span></div>' +
+        '<div class="exp-card"><b>随机基准中奖率</b><span>' + pct(baseline.winRate, 2) + '</span></div>' +
+      '</div>';
+
+    var html = '<thead><tr>' +
+      '<th>策略 / 角色</th><th>训练段</th><th>保留段</th><th>随机基准</th><th>差值 / 效应量</th><th>校正 p</th><th>稳定性</th><th>结论</th>' +
+      '</tr></thead><tbody>';
+
+    res.methods.forEach(function (m) {
+      var st = m.stability;
+      var stabilityClass = st.state === 'stable' ? 'good' : st.state === 'reversed' ? 'cold' : 'warn';
+      var driftTxt = st.drift == null ? '' : ' · 差 ' + pct(st.drift, 1);
+      var diffTxt = (m.riskDiff >= 0 ? '+' : '') + pct(m.riskDiff, 2) + ' · h ' + m.effectSize.toFixed(2);
+      html += '<tr>' +
+        '<td class="fw6" title="' + esc(m.desc || m.role) + '">' + esc(m.name) + '<br><span class="dim fs11">' + esc(m.role) + ' · ' + esc(m.ablationGroup) + '</span></td>' +
+        '<td>' + expSegmentCell(m.tuning) + '</td>' +
+        '<td>' + expSegmentCell(m.holdout) + '</td>' +
+        '<td>' + pct(baseline.winRate, 2) + '</td>' +
+        '<td>' + diffTxt + '</td>' +
+        '<td>' + m.adjustedP.toFixed(4) + '</td>' +
+        '<td><span class="badge ' + stabilityClass + '">' + esc(st.label) + '</span><br><span class="dim fs11">' + esc(m.ablationGroup) + '</span></td>' +
+        '<td><span class="badge ' + expVerdictClass(m.verdict) + '">' + esc(m.verdict) + '</span></td>' +
+      '</tr>';
+    });
+
+    html += '<tr class="table-head-row"><td class="fw6">纯随机基准</td><td>—</td><td>—</td><td>' + pct(baseline.winRate, 2) + '</td>' +
+      '<td>基准线 · 期望净回报 ' + baseline.netExpect.toFixed(2) + ' 元/注</td><td>—</td><td>组合数学精确值</td><td>所有策略都应与此基准比较</td></tr>';
+    html += '</tbody>';
+    $('expTable').innerHTML = html;
+    $('expWarning').textContent = res.disclaimer + ' 本页面仅用于历史数据统计、技术学习与个人娱乐研究，不构成投注建议、方案推荐、收益承诺或中奖预测；请理性参与、量力而行。';
+  }
+
+  function runExperiment() {
+    var btn = $('btnExpRun');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    $('expWrap').hidden = false;
+    $('expSummary').innerHTML = '<span class="dim-color">实验计算中…</span>';
+    $('expTable').innerHTML = '<tr><td colspan="8" class="dim-color">实验计算中…</td></tr>';
+    setTimeout(function () {
+      var t0 = Date.now();
+      var res = Core.experiment(state.rows, {
+        holdoutPeriods: expInt('expHoldout', 20),
+        tuningPeriods: expInt('expTuning', 50),
+        seedCount: expInt('expSeeds', 3),
+        trials: 2,
+        minHistory: 200
+      });
+      lastExperiment = res;
+      renderExperiment();
+      btn.disabled = false;
+      if (res.available) {
+        toast('策略实验完成：' + res.methods.length + ' 个策略 · ' + (Date.now() - t0) + 'ms', true);
+      } else {
+        toast(res.reason || '样本不足，暂不能运行实验', false);
+      }
+    }, 30);
+  }
+
   // ---------- 开奖记录 ----------
   var recPage = 0, recPageSize = 50, recQuery = '';
   var recOpen = {};
@@ -1813,6 +2216,31 @@
     }
   }
 
+  function renderLocalQuality() {
+    var box = $('dmQuality');
+    if (!box) return;
+    var report = Shared.analyzeDataQuality(state.rows);
+    var c = report.counts;
+    var meta = window[D.metaVar] || {};
+    var source = meta.sourceInfo && meta.sourceInfo.primary ? meta.sourceInfo.primary : (meta.source || currentSourceLabel());
+    var issueHtml = report.issues.length
+      ? report.issues.slice(0, 5).map(function (x) {
+          return '<li class="dm-issue ' + (x.level === 'error' ? 'bad' : 'warn') + '">' +
+            esc(x.message) + (x.issue ? '（第 ' + esc(x.issue) + ' 期）' : '') + '</li>';
+        }).join('')
+      : '<li class="dm-issue ok">未发现结构、号码、奖级或日期异常</li>';
+    box.innerHTML =
+      '<div class="dm-summary">' +
+        '<div class="dm-cell"><span>本地校验</span><b>' + (report.ok ? '结构通过' : '存在错误') + '</b></div>' +
+        '<div class="dm-cell"><span>规则版本</span><b>' + esc(report.checks.rules.ruleVersion) + '</b></div>' +
+        '<div class="dm-cell"><span>缺失奖池</span><b>' + c.missingPool + ' 期</b></div>' +
+        '<div class="dm-cell"><span>缺失销量</span><b>' + c.missingSales + ' 期</b></div>' +
+        '<div class="dm-cell"><span>缺开奖公告</span><b>' + c.missingAnnouncement + ' 期</b></div>' +
+        '<div class="dm-cell"><span>快照来源</span><b class="fs13">' + esc(source) + '</b></div>' +
+      '</div>' +
+      '<ul class="dm-issues">' + issueHtml + '</ul>';
+  }
+
   function renderDataSummary() {
     var m = state.meta || {}, rows = state.rows, last = rows[0];
     var meta = window[D.metaVar] || {};
@@ -1824,6 +2252,7 @@
       '<div class="dm-cell"><span>最新一期</span><b>第 ' + esc(last[0]) + ' 期</b></div>' +
       '<div class="dm-cell"><span>覆盖期数</span><b>' + rows.length + ' 期</b></div>' +
       '<div class="dm-cell"><span>数据时间</span><b class="fs13">' + esc(dataTime) + '</b></div>';
+    renderLocalQuality();
   }
 
   function probeSources() {
@@ -1924,8 +2353,8 @@
     }
   }
 
-  // ---------- 渲染总入口 ----------
-  function renderAll() {
+  // ---------- 渲染总入口（由插件宿主统一调度） ----------
+  function legacyRenderAll() {
     buildOverview();
     buildHero();
     buildLatest();
@@ -1945,29 +2374,23 @@
     buildPrize();
     buildPrediction();
     renderRecords();
+  }
+
+  function renderAll() {
+    if (pluginHost && pluginHost.isStarted()) {
+      pluginHost.renderAll();
+    } else if (!pluginHost) {
+      legacyRenderAll();
+    }
     renderTrendDetail();
     Charts.redrawAll();
     markScrollableTables();
+    renderPluginCenter();
   }
   function renderTrendDetail() { renderMatrixDetail($('trendDetail')); }
 
-  // ---------- 事件绑定 ----------
-  function bindEvents() {
-    $('btnUpdate').addEventListener('click', doUpdate);
-    if ($('btnSaveData')) $('btnSaveData').addEventListener('click', doSaveData);
-    $('btnReset').addEventListener('click', doReset);
-    $('btnTheme').addEventListener('click', function () {
-      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    });
-    $('globalRange').addEventListener('change', function (ev) { setRange(ev.target.value); });
-    var pickCheckEl = $('pickCheckResult');
-    if (pickCheckEl) pickCheckEl.addEventListener('click', function (ev) {
-      if (ev.target && ev.target.id === 'btnPickCheckMore') {
-        pickCheckExpanded = !pickCheckExpanded;
-        if (lastPicks) pickCheckLatest();
-      }
-    });
-
+  // ---------- 插件事件绑定（由各插件 bind 钩子调用；停用插件后不再重新绑定） ----------
+  function bindVisualizationEvents() {
     // 走势图范围与遗漏显示
     $('trendRangeBar').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-r]');
@@ -1997,7 +2420,9 @@
         renderTrendDetail();
       });
     });
+  }
 
+  function bindFrequencyEvents() {
     // 遗漏表排序
     ['omitFrontTable', 'omitBackTable'].forEach(function (id) {
       $(id).addEventListener('click', function (ev) {
@@ -2010,14 +2435,26 @@
         buildOmitTables();
       });
     });
+  }
 
+  function bindPickEvents() {
+    var pickCheckEl = $('pickCheckResult');
+    if (pickCheckEl) pickCheckEl.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.id === 'btnPickCheckMore') {
+        pickCheckExpanded = !pickCheckExpanded;
+        if (lastPicks) pickCheckLatest();
+      }
+    });
     // 选号
     $('btnRandom').addEventListener('click', function () { renderPicks('random'); });
     $('btnHot').addEventListener('click', function () { renderPicks('hot'); });
     $('btnOmit').addEventListener('click', function () { renderPicks('omit'); });
     $('btnBalance').addEventListener('click', function () { renderPicks('balance'); });
     $('btnCopy').addEventListener('click', copyPicks);
+    $('btnPickCheck').addEventListener('click', pickCheckLatest);
+  }
 
+  function bindPredictionEvents() {
     // 预测方法
     $('predBar').addEventListener('click', function (ev) {
       var b = ev.target.closest('button[data-m]');
@@ -2025,6 +2462,7 @@
       selectPredMethod(b.dataset.m);
     });
     $('btnBacktest').addEventListener('click', runBacktest);
+    $('btnExpRun').addEventListener('click', runExperiment);
     $('btnBtSeed').addEventListener('click', function () {
       btSeed = (btSeed * 48271) % 2147483647;
       if (btSeed < 1) btSeed = 20260101;
@@ -2037,7 +2475,9 @@
       selectPredMethod(mm);
       toast('已切换预测方法：' + (Core.PRED_METHODS[mm] || {}).name, true);
     });
-    $('btnPickCheck').addEventListener('click', pickCheckLatest);
+  }
+
+  function bindRecordsEvents() {
     // 记录表
     $('recordTable').addEventListener('click', function (ev) {
       var issueEl = ev.target.closest('.rec-issue');
@@ -2059,6 +2499,25 @@
     $('recordCount').addEventListener('change', function (ev) { recPageSize = +ev.target.value; recPage = 0; renderRecords(); });
     $('searchIssue').addEventListener('input', function (ev) { recQuery = ev.target.value.trim(); recPage = 0; renderRecords(); });
     $('btnExportCSV').addEventListener('click', exportCSV);
+  }
+
+  function bindPluginPanelsLegacy() {
+    bindVisualizationEvents();
+    bindFrequencyEvents();
+    bindPickEvents();
+    bindPredictionEvents();
+    bindRecordsEvents();
+  }
+
+  // ---------- 核心事件绑定（全局控件） ----------
+  function bindEvents() {
+    $('btnUpdate').addEventListener('click', doUpdate);
+    if ($('btnSaveData')) $('btnSaveData').addEventListener('click', doSaveData);
+    $('btnReset').addEventListener('click', doReset);
+    $('btnTheme').addEventListener('click', function () {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+    $('globalRange').addEventListener('change', function (ev) { setRange(ev.target.value); });
 
     // 快捷键：/ 聚焦搜索；Esc 关闭 toast
     document.addEventListener('keydown', function (ev) {
@@ -2135,62 +2594,68 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () { Charts.redrawAll(); updateScrollOffset(); markScrollableTables(); }, 200);
     });
+
+    // 宿主不可用时兜底：仍按传统方式绑定各面板事件
+    if (!pluginHost) bindPluginPanelsLegacy();
+  }
+
+  // ---------- 玩法实验室初始化（pick-lab-tool 插件 setup 阶段调用） ----------
+  function initPickLab() {
+    if (!window.PickLab || !$('pickLab')) return;
+    pickLab = window.PickLab.create({
+      root: $('pickLab'),
+      config: {
+        front: { label: FL, max: FRONT_MAX, need: FRONT_PICK, bigThreshold: GAME.front.bigThreshold },
+        back: { label: BL, max: BACK_MAX, need: BACK_PICK, bigThreshold: GAME.back.bigThreshold },
+        price: GAME.price,
+        maxTickets: GAME.maxTickets
+      },
+      getStats: function () {
+        var fo = {}, bo = {};
+        S.frontOmit.forEach(function (r) { fo[r.num] = r.curOmit; });
+        S.backOmit.forEach(function (r) { bo[r.num] = r.curOmit; });
+        return {
+          frontFreq: S.frontFreq, backFreq: S.backFreq,
+          frontOmit: fo, backOmit: bo,
+          frontAvgSum: S.sumStats.avg,
+          backAvgSum: S.backSumStats.avg
+        };
+      },
+      onGenerate: function (notes, meta) {
+        pickCheckExpanded = false;
+        lastPicks = { kind: 'lab', label: meta.label, notes: notes };
+        var box = document.getElementById('pickCheckResult');
+        if (box) box.innerHTML = '';
+      },
+      onInvalidate: function () {
+        if (lastPicks && lastPicks.kind === 'lab') lastPicks = classicPicks;
+        var box = document.getElementById('pickCheckResult');
+        if (box) box.innerHTML = '';
+      },
+      toast: toast
+    });
   }
 
   // ---------- 初始化 ----------
   function init() {
     initTheme();
+    initPluginHost();
     Charts.attachHover();
     bindEvents();
+    bindPluginCenter();
     decoratePanelHeads();
     initModals();
     initScrollProgress();
-    Check.init();
 
     state.range = +recall(RANGE_KEY, 0) || 0;
     $('globalRange').value = String(state.range);
 
     var initial = pickInitialRows();
-    setData(initial.rows, initial.meta);
+    applyData(initial.rows, initial.meta);
     updateDataSourceHint();
+    startPluginHost();
+    updateChip();
     renderPicks('random');
-    initPickLab();
-
-    function initPickLab() {
-      if (!window.PickLab || !$('pickLab')) return;
-      pickLab = window.PickLab.create({
-        root: $('pickLab'),
-        config: {
-          front: { label: FL, max: FRONT_MAX, need: FRONT_PICK, bigThreshold: GAME.front.bigThreshold },
-          back: { label: BL, max: BACK_MAX, need: BACK_PICK, bigThreshold: GAME.back.bigThreshold },
-          price: GAME.price,
-          maxTickets: GAME.maxTickets
-        },
-        getStats: function () {
-          var fo = {}, bo = {};
-          S.frontOmit.forEach(function (r) { fo[r.num] = r.curOmit; });
-          S.backOmit.forEach(function (r) { bo[r.num] = r.curOmit; });
-          return {
-            frontFreq: S.frontFreq, backFreq: S.backFreq,
-            frontOmit: fo, backOmit: bo,
-            frontAvgSum: S.sumStats.avg,
-            backAvgSum: S.backSumStats.avg
-          };
-        },
-        onGenerate: function (notes, meta) {
-          pickCheckExpanded = false;
-          lastPicks = { kind: 'lab', label: meta.label, notes: notes };
-          var box = document.getElementById('pickCheckResult');
-          if (box) box.innerHTML = '';
-        },
-        onInvalidate: function () {
-          if (lastPicks && lastPicks.kind === 'lab') lastPicks = classicPicks;
-          var box = document.getElementById('pickCheckResult');
-          if (box) box.innerHTML = '';
-        },
-        toast: toast
-      });
-    }
 
     // 静默检查新数据：优先直连公开开奖接口查最新一页；在线源不可用再退回对比仓库数据文件
     function autoCheckNew() {

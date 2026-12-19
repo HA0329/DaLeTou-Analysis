@@ -53,6 +53,19 @@
       if (n >= 10000) return (n / 10000).toFixed(1) + ' 万元';
       return n.toLocaleString('zh-CN') + ' 元';
     }
+    // 缺失值语义：null 表示未公开 / 尚未确认；0 是真实零值；空串、占位符不参与金额统计。
+    function isMissingValue(v) {
+      if (v == null) return true;
+      if (typeof v === 'number') return false;
+      var s = String(v).trim().toLowerCase();
+      return s === '' || s === '-' || s === '--' || s === '---' || s === 'null' || s === 'undefined' || s === 'unknown';
+    }
+    function parseOptionalNumber(v) {
+      if (isMissingValue(v)) return null;
+      var n = Number(String(v).replace(/,/g, ''));
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    }
+    function optionalMoneyText(n) { return n == null ? '—' : fmtMoney(n); }
     function fmtNum(n) { return n ? Number(n).toLocaleString('zh-CN') : '—'; }
 
     function fmtDate(d) {
@@ -107,16 +120,16 @@
       if (idx < 0) return null;
       var draw = rows[idx];
       var prev = idx + 1 < rows.length ? rows[idx + 1] : draw;
-      var afterPool = Number(draw[4]) || 0;
-      var prePool = Number(prev[4]);
-      if (!isFinite(prePool) || prePool <= 0) prePool = afterPool;
+      var afterPool = parseOptionalNumber(draw[4]);
+      var prevPool = parseOptionalNumber(prev[4]);
+      var prePool = prevPool == null ? afterPool : prevPool;
       var issue = String(draw[0] == null ? '' : draw[0]);
       var ctx = {
         draw: draw, latest: draw, prev: prev,
         issue: issue, date: draw[1],
         nextIssue: /^\d+$/.test(issue) ? String(Number(issue) + 1) : '',
         prePool: prePool, afterPool: afterPool,
-        sales: Number(draw[5]) || 0,
+        sales: parseOptionalNumber(draw[5]),
         generatedAt: meta && meta.generatedAt ? meta.generatedAt : '',
         fetchedAt: meta && meta.fetchedAt ? meta.fetchedAt : null
       };
@@ -124,20 +137,23 @@
       if (G.newRuleDate) {
         var isNewRule = String(draw[1]) >= G.newRuleDate;
         ctx.isNewRule = isNewRule;
-        ctx.upgraded = isNewRule && prePool >= G.upgradePool;
-        ctx.nextUpgraded = afterPool >= G.upgradePool;
+        ctx.upgraded = isNewRule && prePool != null && prePool >= G.upgradePool;
+        ctx.nextUpgraded = afterPool != null && afterPool >= G.upgradePool;
       }
       // 双色球：特别规定期间的福运奖，是否执行以当期开奖公告是否列出「福运奖」为准
       if (G.fuyun) {
         var F = G.fuyun;
         var prizes = Array.isArray(draw[6]) ? draw[6] : [];
         var fuyun = prizes.some(function (p) { return String(p[0]).indexOf(F.name) >= 0; });
+        var poolKnown = afterPool != null;
         ctx.prizes = prizes;
         ctx.fuyun = fuyun;
-        ctx.nextFuyun = fuyun ? afterPool >= F.stop : afterPool >= F.start;
-        ctx.fuyunReason = fuyun
-          ? (afterPool >= F.stop ? '本期已执行，开奖后奖池仍≥3亿元，下一期继续执行' : '本期已执行，但开奖后奖池<3亿元，下一期停止')
-          : (afterPool >= F.start ? '开奖后奖池≥15亿元，下一期启动' : '开奖后奖池<15亿元，下一期不启动');
+        ctx.nextFuyun = poolKnown && (fuyun ? afterPool >= F.stop : afterPool >= F.start);
+        ctx.fuyunReason = !poolKnown
+          ? '开奖后奖池数据缺失，暂不判断福运奖状态'
+          : fuyun
+            ? (afterPool >= F.stop ? '本期已执行，开奖后奖池仍≥3亿元，下一期继续执行' : '本期已执行，但开奖后奖池<3亿元，下一期停止')
+            : (afterPool >= F.start ? '开奖后奖池≥15亿元，下一期启动' : '开奖后奖池<15亿元，下一期不启动');
       }
       return ctx;
     }
@@ -212,8 +228,8 @@
       if (nums.some(function (n) { return !Number.isInteger(n); })) {
         throw new Error('期号 ' + it.lotteryDrawNum + ' 开奖号码非整数：' + it.lotteryDrawResult);
       }
-      var pool = Number(String(it.poolBalanceAfterdraw || '0').replace(/,/g, '')) || 0;
-      var sales = Number(String(it.totalSaleAmount || '').replace(/,/g, '')) || 0;
+      var pool = parseOptionalNumber(it.poolBalanceAfterdraw);
+      var sales = parseOptionalNumber(it.totalSaleAmount);
       // 官网对「无人中奖」的奖级返回占位符（-1 / "---"），统一归一为 0
       var toNum = function (v) {
         var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
@@ -252,8 +268,8 @@
           n = Number(r[3][i]);
           if (!Number.isInteger(n) || n < 1 || n > BACK_MAX || (i > 0 && n <= Number(r[3][i - 1]))) throw new Error(G.back.label + '异常：' + issue);
         }
-        if (r[4] !== undefined && r[4] !== null && (!Number.isFinite(Number(r[4])) || Number(r[4]) < 0)) throw new Error('奖池异常：' + issue);
-        if (r[5] !== undefined && r[5] !== null && (!Number.isFinite(Number(r[5])) || Number(r[5]) < 0)) throw new Error('销量异常：' + issue);
+        if (r[4] != null && (!Number.isFinite(Number(r[4])) || Number(r[4]) < 0)) throw new Error('奖池异常：' + issue);
+        if (r[5] != null && (!Number.isFinite(Number(r[5])) || Number(r[5]) < 0)) throw new Error('销量异常：' + issue);
         if (r[6] !== undefined && r[6] !== null) {
           if (!Array.isArray(r[6])) throw new Error('公告异常：' + issue);
           for (var p = 0; p < r[6].length; p++) {
@@ -272,6 +288,95 @@
         }
       }
       return true;
+    }
+
+    // 本地数据质量报告：不阻断页面，只把结构 / 号码 / 连续性 / 缺失值 / 公告问题汇总给数据诊所。
+    function analyzeDataQuality(rows, opts) {
+      opts = opts || {};
+      var issues = [];
+      var report = {
+        ok: false,
+        counts: { total: 0, missingPool: 0, missingSales: 0, missingAnnouncement: 0, duplicateIssues: 0, invalidRows: 0 },
+        checks: {
+          structure: { ok: false, issues: [] },
+          numbers: { ok: false, issues: [] },
+          continuity: { ok: false, issues: [] },
+          source: { ok: true, status: '本地快照未携带多源比对结果' },
+          prizes: { ok: false, issues: [] },
+          rules: { ok: true, ruleVersion: G.id + '-' + (G.newRuleDate || 'legacy') }
+        },
+        issues: issues
+      };
+      function push(level, code, message, issue) {
+        var item = { level: level, code: code, message: message };
+        if (issue) item.issue = issue;
+        issues.push(item);
+        var check = report.checks[code] || report.checks.structure;
+        check.issues.push(item);
+      }
+      if (!Array.isArray(rows)) {
+        push('error', 'structure', '数据不是数组');
+        return report;
+      }
+      var seen = Object.create(null);
+      var counts = report.counts;
+      counts.total = rows.length;
+      for (var idx = 0; idx < rows.length; idx++) {
+        var r = rows[idx];
+        var issue = String(r && r[0] == null ? '' : r[0]);
+        if (!Array.isArray(r) || r.length < 4) {
+          counts.invalidRows++;
+          push('error', 'structure', '第 ' + (idx + 1) + ' 行格式异常', issue);
+          continue;
+        }
+        if (!issueRe.test(issue)) push('error', 'structure', '期号格式异常：' + issue, issue);
+        if (seen[issue]) {
+          counts.duplicateIssues++;
+          push('error', 'structure', '期号重复：' + issue, issue);
+        }
+        seen[issue] = true;
+        if (!/^\d{4}-\d{2}-\d{2}/.test(String(r[1]))) push('error', 'structure', '开奖日期格式异常：' + issue, issue);
+        if (!Array.isArray(r[2]) || r[2].length !== FRONT_PICK) push('error', 'numbers', G.front.label + '号码个数异常：' + issue, issue);
+        if (!Array.isArray(r[3]) || r[3].length !== BACK_PICK) push('error', 'numbers', G.back.label + '号码个数异常：' + issue, issue);
+        var i, n;
+        for (i = 0; Array.isArray(r[2]) && i < FRONT_PICK; i++) {
+          n = Number(r[2][i]);
+          if (!Number.isInteger(n) || n < 1 || n > FRONT_MAX || (i > 0 && n <= Number(r[2][i - 1]))) push('error', 'numbers', G.front.label + '号码异常：' + issue, issue);
+        }
+        for (i = 0; Array.isArray(r[3]) && i < BACK_PICK; i++) {
+          n = Number(r[3][i]);
+          if (!Number.isInteger(n) || n < 1 || n > BACK_MAX || (i > 0 && n <= Number(r[3][i - 1]))) push('error', 'numbers', G.back.label + '号码异常：' + issue, issue);
+        }
+        if (r[4] == null) counts.missingPool++;
+        else if (!Number.isFinite(Number(r[4])) || Number(r[4]) < 0) push('error', 'prizes', '奖池异常：' + issue, issue);
+        if (r[5] == null) counts.missingSales++;
+        else if (!Number.isFinite(Number(r[5])) || Number(r[5]) < 0) push('error', 'prizes', '销量异常：' + issue, issue);
+        if (!Array.isArray(r[6]) || r[6].length === 0) counts.missingAnnouncement++;
+        else {
+          for (var p = 0; p < r[6].length; p++) {
+            var row = r[6][p];
+            if (!Array.isArray(row) || row.length < 3) { push('error', 'prizes', '公告条目异常：' + issue, issue); continue; }
+            if (typeof row[0] !== 'string' || !row[0]) push('error', 'prizes', '公告奖级异常：' + issue, issue);
+            if (!Number.isInteger(Number(row[1])) || Number(row[1]) < 0) push('error', 'prizes', '公告注数异常：' + issue, issue);
+            if (!Number.isFinite(Number(row[2])) || Number(row[2]) < 0) push('error', 'prizes', '公告奖金异常：' + issue, issue);
+          }
+        }
+      }
+      var issuesNum = rows.map(function (r) { return Number(r && r[0]); }).filter(function (x) { return Number.isFinite(x); });
+      for (var g = 1; g < issuesNum.length; g++) {
+        var prevIssue = String(rows[g - 1] && rows[g - 1][0] || '');
+        var currIssue = String(rows[g] && rows[g][0] || '');
+        var crossYear = currIssue.length === 7 && prevIssue.length === 7 && currIssue.slice(0, 4) !== prevIssue.slice(0, 4);
+        if (crossYear) continue;
+        if (issuesNum[g] > issuesNum[g - 1]) push('warning', 'continuity', '期号顺序异常：' + issuesNum[g - 1] + ' → ' + issuesNum[g]);
+        if (issuesNum[g] < issuesNum[g - 1] - 1) push('warning', 'continuity', '期号存在跳号：' + issuesNum[g] + ' → ' + issuesNum[g - 1]);
+      }
+      report.checks.structure.ok = !issues.some(function (x) { return x.code === 'structure'; });
+      report.checks.numbers.ok = !issues.some(function (x) { return x.code === 'numbers'; });
+      report.checks.continuity.ok = !issues.some(function (x) { return x.code === 'continuity' && x.level === 'error'; });
+      report.checks.prizes.ok = !issues.some(function (x) { return x.code === 'prizes'; });
+      report.ok = !issues.some(function (x) { return x.level === 'error'; });
+      return report;
     }
 
     // 新数据（最新在前）+ 旧数据合并去重，按期号降序
@@ -296,9 +401,12 @@
       var latest = rows[0] || [];
       var metaObj = {
         version: DF.metaVersion,
+        schemaVersion: DF.metaVersion,
+        ruleVersion: G.id + '-' + (G.newRuleDate || 'legacy'),
         generatedAt: meta.generatedAt || new Date().toISOString(),
         source: meta.source || DF.defaultSource,
         sourceName: meta.sourceName || DF.defaultSourceName,
+        sourceInfo: { primary: meta.source || DF.defaultSource, verified: meta.verified !== false },
         count: rows.length,
         latest: String(latest[0] || ''),
         latestDate: String(latest[1] || '')
@@ -376,12 +484,13 @@
       PRIZE_NAME: NAME, PRIZE_COND: COND,
       prizeLevelByHit: prizeLevelByHit, prizeFixedMoney: prizeFixedMoney,
       pad2: pad2, esc: esc,
+      isMissingValue: isMissingValue, parseOptionalNumber: parseOptionalNumber, optionalMoneyText: optionalMoneyText,
       fmtPct: fmtPct, fmtYi: fmtYi, fmtMoney: fmtMoney, fmtNum: fmtNum,
       fmtDate: fmtDate, weekdayName: weekdayName,
       isDrawDay: isDrawDay, nextDrawInfo: nextDrawInfo, prevDrawInfo: prevDrawInfo,
       mulberry32: mulberry32, sampleUniform: sampleUniform, sampleWeighted: sampleWeighted, comb: comb,
       buildDrawContext: buildDrawContext, buildLatestContext: buildLatestContext,
-      assertRows: assertRows, mergeRows: mergeRows,
+      assertRows: assertRows, analyzeDataQuality: analyzeDataQuality, mergeRows: mergeRows,
       dataFileContent: dataFileContent, parseDataFileText: parseDataFileText, parseDataMetaText: parseDataMetaText,
       parseNumsInput: parseNumsInput, buildCsv: buildCsv
     };

@@ -28,7 +28,7 @@ function listJs(dir, recursive) {
 const files = [
   'server.js', 'update.js', 'update-ssq.js', 'sw.js'
 ].map((f) => path.join(ROOT, f))
-  .concat(listJs(path.join(ROOT, 'js'), false))
+  .concat(listJs(path.join(ROOT, 'js'), true))
   .concat(listJs(path.join(ROOT, 'tools'), false))
   .filter((f) => fs.existsSync(f));
 

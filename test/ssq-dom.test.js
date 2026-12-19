@@ -10,7 +10,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const HTML_FILE = '双色球历史数据分析.html';
 const html = fs.readFileSync(path.join(ROOT, HTML_FILE), 'utf8');
-const JS_FILES = ['js/game-app.js', 'js/ssq-app.js', 'js/game-check.js', 'js/ssq-check.js', 'js/dlt-charts.js', 'js/game-core.js', 'js/ssq-core.js', 'js/ssq-sources.js', 'js/game-shared.js', 'js/game-rules.js', 'js/ssq-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js'];
+const JS_FILES = ['js/game-app.js', 'js/ssq-app.js', 'js/game-check.js', 'js/ssq-check.js', 'js/dlt-charts.js', 'js/game-core.js', 'js/ssq-core.js', 'js/ssq-sources.js', 'js/game-shared.js', 'js/game-rules.js', 'js/ssq-shared.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js', 'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js', 'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js', 'js/plugins/experiment-lab.js', 'js/plugins/history-records.js', 'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js'];
 const jsSources = JS_FILES.map((f) => ({ file: f, code: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 
 function matchAll(code, re) {
@@ -49,6 +49,13 @@ test('SSQ 导航链接与分区一一对应', () => {
   });
 });
 
+test('SSQ 研究工作台已移除，主内容直接从概览开始', () => {
+  assert.doesNotMatch(html, /id="workbench"/, '研究工作台区块应已删除');
+  assert.doesNotMatch(html, /id="wbSummary"/, '工作台摘要容器应已删除');
+  assert.doesNotMatch(html, /Research Workbench|wb-groups|wb-links/, '不应残留工作台分区或分组');
+  assert.match(html, /<main>\s*<!-- ============ 概览 ============ -->\s*<section class="cards" id="overview"/, '主内容应从概览开始');
+});
+
 test('SSQ HTML 引用的本地资源都存在', () => {
   const refs = []
     .concat(matchAll(html, /<script[^>]+src="([^"]+)"/g))
@@ -62,7 +69,7 @@ test('SSQ HTML 引用的本地资源都存在', () => {
 
 test('SSQ 脚本加载顺序满足依赖', () => {
   const order = matchAll(html, /<script defer src="([^"]+)"/g).map((r) => r.split('?')[0]);
-  assert.deepEqual(order, ['ssq-data.js', 'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js', 'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js', 'js/game-app.js', 'js/ssq-app.js']);
+  assert.deepEqual(order, ['ssq-data.js', 'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js', 'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js', 'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js', 'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js', 'js/plugins/experiment-lab.js', 'js/plugins/history-records.js', 'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js', 'js/pick-lab-core.js', 'js/pick-lab.js', 'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js', 'js/game-app.js', 'js/ssq-app.js']);
 });
 
 test('SSQ 所有 canvas 都带 chart-tip 提示容器', () => {
@@ -112,4 +119,27 @@ test('SSQ Service Worker 缓存清单包含双色球 manifest', () => {
   assert.match(sw, /双色球历史数据分析\.html/);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(sw.includes('dlt-cache-v' + pkg.version), '缓存名应与 package.json 版本一致');
+});
+
+test('SSQ 插件中心：位于记录与支持之间，且在导航栏有独立入口', () => {
+  const navBlock = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+  const navSecs = matchAll(navBlock, /data-sec="([^"]+)"/g);
+  const i = navSecs.indexOf('plugins');
+  assert.ok(i > 0, '主导航缺少插件中心入口');
+  assert.equal(navSecs[i - 1], 'records', '导航：插件中心应排在记录之后');
+  assert.equal(navSecs[i + 1], 'donate', '导航：插件中心应排在支持之前');
+  assert.match(navBlock, /<a href="#plugins" data-sec="plugins">插件中心<\/a>/, '导航栏应显示插件中心入口');
+
+  const sectionIds = matchAll(html, /<section[^>]*id="([^"]+)"/g);
+  const si = sectionIds.indexOf('plugins');
+  assert.ok(si > 0, '页面缺少插件中心分区 section#plugins');
+  assert.equal(sectionIds[si - 1], 'records', '页面分区：插件中心应在记录之后');
+  assert.equal(sectionIds[si + 1], 'donate', '页面分区：插件中心应在支持之前');
+
+  const wb = html.slice(html.indexOf('id="workbench"'), html.indexOf('id="overview"'));
+  assert.ok(!wb.includes('id="pluginRegistry"'), '插件中心不应再嵌在工作台里');
+  assert.equal(html.split('id="pluginRegistry"').length - 1, 1, '插件中心容器全页只能有一个');
+  const pluginsSec = html.slice(html.indexOf('id="plugins"'), html.indexOf('id="donate"'));
+  assert.match(pluginsSec, /id="pluginRegistry"/, '插件中心容器应位于 section#plugins 内');
+  assert.match(pluginsSec, /panel-toggle/, '插件中心面板应支持与其他面板一致的折叠交互');
 });

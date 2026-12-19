@@ -2,10 +2,11 @@
 /*
  * 统一给静态资源打版本号（零构建方案里的“构建期”步骤）
  *
- * 做三件事（版本号唯一来源：package.json 的 version）：
+ * 做四件事（版本号唯一来源：package.json 的 version）：
  *   1. 两个 HTML 里所有本地 js / css 资源引用都带上 ?v=<version>（旧的 ?v= 会被覆盖）
- *   2. sw.js 的 CACHE 名称写成 dlt-cache-v<version>
- *   3. 没有任何其它需要手改的版本号
+ *   2. HTML 的 meta version 与页脚可见版本号同步为 <version>
+ *   3. sw.js 的 CACHE 名称写成 dlt-cache-v<version>
+ *   4. 没有任何其它需要手改的版本号
  *
  * 用法：
  *   node tools/stamp-version.js           按 package.json 当前版本重写
@@ -32,7 +33,9 @@ function stampHtml(html, version) {
     .replace(/(<link\b[^>]*\brel="stylesheet"[^>]*\bhref=")([^"]+?\.css)(?:\?v=[^"]*)?"/g, (m, pre, file) => {
       if (/^(https?:)?\/\//.test(file)) return m;
       return pre + file + '?v=' + version + '"';
-    });
+    })
+    .replace(/(<meta\s+name="version"\s+content=")[^"]+(")/, '$1' + version + '$2')
+    .replace(/(<span\b[^>]*class="[^"]*site-version[^"]*"[^>]*>v)[^<]+(<)/, '$1' + version + '$2');
 }
 
 function stampSw(code, version) {

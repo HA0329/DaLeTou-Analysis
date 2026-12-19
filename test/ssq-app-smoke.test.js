@@ -18,6 +18,11 @@ const rawData = SsqShared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'ssq
 const SCRIPTS = [
   'js/game-rules.js', 'js/game-shared.js', 'js/ssq-shared.js', 'js/ssq-sources.js',
   'js/game-core.js', 'js/ssq-core.js', 'js/dlt-charts.js',
+  'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js',
+  'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js',
+  'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js',
+  'js/plugins/experiment-lab.js', 'js/plugins/history-records.js',
+  'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js',
   'js/pick-lab-core.js', 'js/pick-lab.js',
   'js/game-check.js', 'js/ssq-check.js', 'js/game-share.js', 'js/ssq-share.js',
   'js/game-app.js', 'js/ssq-app.js'
@@ -37,6 +42,9 @@ test('双色球页面初始化：不抛异常且各面板都有内容', () => {
   const env = bootPage();
   const g = env.getEl;
   assert.match(text(g('overview')), /数据总期数/);
+  assert.equal(text(g('wbSummary')), '', '研究工作台已移除，不应再渲染摘要');
+  assert.match(text(g('pluginRegistry')), /内置插件/, '双色球插件清单未渲染');
+  assert.match(text(g('pluginRegistry')), /策略实验实验室/, '实验插件未登记');
   assert.match(text(g('overview')), /红球平均和值/);
   assert.match(text(g('overview')), /本期开奖后/);
   assert.match(text(g('heroSub')), /覆盖第 \d{7} 期/);
@@ -46,6 +54,9 @@ test('双色球页面初始化：不抛异常且各面板都有内容', () => {
   assert.doesNotMatch(text(g('poolCards')), /8亿/);
   assert.match(text(g('trendFront')), /期号/);
   assert.match(text(g('trendBack')), /期号/);
+  assert.match(text(g('freqTest')), /χ²=/, '均匀性检验未渲染');
+  assert.match(text(g('freqTest')), /Bonferroni/, '多重检验校正说明未渲染');
+  assert.match(text(g('frontHotList')), /95% CI/, '红球热号榜未渲染置信区间');
   assert.match(text(g('omitFrontTable')), /当前遗漏/);
   assert.match(text(g('frontPairs')), /期出现/);
   assert.match(text(g('spanStats')), /平均跨度/);

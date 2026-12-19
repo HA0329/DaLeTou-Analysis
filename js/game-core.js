@@ -45,6 +45,102 @@
       for (var i = 0; i < arr.length; i++) s += (arr[i] - m) * (arr[i] - m);
       return Math.sqrt(s / (arr.length - 1));
     }
+
+    // ---------- 严谨统计检验（纯函数、固定算法，不解释为中奖预测） ----------
+    function erf(x) {
+      var sign = x < 0 ? -1 : 1, ax = Math.abs(x), t = 1 / (1 + 0.3275911 * ax);
+      var y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+      return sign * y;
+    }
+    function normalCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
+    function twoSidedP(z) {
+      if (!Number.isFinite(z)) return 1;
+      return Math.min(1, Math.max(0, 2 * (1 - normalCdf(Math.abs(z)))));
+    }
+    function wilsonInterval(k, n, z) {
+      if (n <= 0) return { lo: 0, hi: 0, center: 0 };
+      z = z == null ? 1.96 : z;
+      var p = k / n, zz = z * z, denom = 1 + zz / n;
+      var center = (p + zz / (2 * n)) / denom;
+      var half = z * Math.sqrt(Math.max(0, p * (1 - p) / n + zz / (4 * n * n))) / denom;
+      return { lo: Math.min(1, Math.max(0, center - half)), hi: Math.min(1, Math.max(0, center + half)), center: center };
+    }
+    function gammln(x) {
+      var cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+      var y = x, ser = 1;
+      for (var j = 1; j <= cof.length; j++) ser *= y + j;
+      var tmp = x + 5.5;
+      tmp -= (x + 0.5) * Math.log(tmp);
+      return -tmp + Math.log(ser);
+    }
+    function gammaincc(a, x) {
+      if (x <= 0) return 1;
+      var gln = gammln(a);
+      if (x < a + 1) {
+        var ap = a, sum = 1 / a, del = sum;
+        for (var n = 1; n <= 100; n++) {
+          ap++; del *= x / ap; sum += del;
+          if (Math.abs(del) < Math.abs(sum) * 1e-12) break;
+        }
+        var gser = sum * Math.exp(-x + a * Math.log(x) - gln);
+        return Math.max(0, Math.min(1, 1 - gser));
+      }
+      var b = x + 1 - a, c = 1 / 1e-30, d = 1 / b, h = d;
+      for (var i = 1; i <= 100; i++) {
+        var an = -i * (i - a);
+        b += 2;
+        d = an * d + b; if (Math.abs(d) < 1e-30) d = 1e-30;
+        c = b + an / c; if (Math.abs(c) < 1e-30) c = 1e-30;
+        d = 1 / d; var del = d * c; h *= del;
+        if (Math.abs(del - 1) < 3e-7) break;
+      }
+      return Math.max(0, Math.min(1, Math.exp(-x + a * Math.log(x) - gln) * h));
+    }
+    function chiSquareP(stat, df) {
+      if (!(df > 0) || !Number.isFinite(stat) || stat <= 0) return 1;
+      return gammaincc(df / 2, stat / 2);
+    }
+    function bonferroniP(rawP, tests) {
+      var raw = Number.isFinite(rawP) ? Math.min(1, Math.max(0, rawP)) : 1;
+      var count = Math.max(1, Number(tests) || 1);
+      return Math.min(1, raw * count);
+    }
+    function round2(x) { return Math.round(x * 100) / 100; }
+    function round4(x) { return Math.round(x * 10000) / 10000; }
+
+    function frequencyStat(count, n, pick, maxNum, tests) {
+      var p = pick / maxNum, expected = n * p, ci = wilsonInterval(count, n);
+      var sd = Math.sqrt(p * (1 - p) / n);
+      var z = sd > 0 ? ((count / n) - p) / sd : 0;
+      var rawP = twoSidedP(z), adjustedP = bonferroniP(rawP, tests);
+      return {
+        observed: count, expected: +expected.toFixed(2),
+        rate: count / n, expectedRate: p,
+        ciLow: ci.lo, ciHigh: ci.hi,
+        z: round2(z), p: round4(rawP), adjustedP: round4(adjustedP),
+        significant: adjustedP < 0.05
+      };
+    }
+    function uniformityTest(freq, n, pick, maxNum) {
+      var expected = n * pick / maxNum, stat = 0;
+      for (var i = 1; i <= maxNum; i++) stat += Math.pow(freq[i] - expected, 2) / expected;
+      var df = maxNum - 1, p = chiSquareP(stat, df);
+      return { expected: +expected.toFixed(2), statistic: +stat.toFixed(2), df: df, pValue: round4(p), tests: maxNum };
+    }
+    function pairStat(count, n, maxNum, pick, tests) {
+      var p = pick * (pick - 1) / (maxNum * (maxNum - 1)), expected = n * p;
+      var ci = wilsonInterval(count, n), sd = Math.sqrt(p * (1 - p) / n);
+      var z = sd > 0 ? ((count / n) - p) / sd : 0;
+      var rawP = twoSidedP(z), adjustedP = bonferroniP(rawP, tests);
+      return {
+        observed: count, expected: +expected.toFixed(2),
+        rate: count / n, expectedRate: p,
+        ciLow: ci.lo, ciHigh: ci.hi,
+        z: round2(z), p: round4(rawP), adjustedP: round4(adjustedP),
+        significant: adjustedP < 0.05
+      };
+    }
+
     // 滑动平均：前 w-1 项为 null（窗口未满，避免用不足窗口的数据误导趋势）
     function movingAvg(arr, w) {
       var out = new Array(arr.length).fill(null);
@@ -346,6 +442,13 @@
       }
       var frontFreqList = freqList(FRONT_MAX, freqFront).sort(function (a, b) { return b.count - a.count || a.num - b.num; });
       var backFreqList = freqList(BACK_MAX, freqBack).sort(function (a, b) { return b.count - a.count || a.num - b.num; });
+      frontFreqList.forEach(function (x) { Object.assign(x, frequencyStat(x.count, n, FRONT_PICK, FRONT_MAX, FRONT_MAX)); });
+      backFreqList.forEach(function (x) { Object.assign(x, frequencyStat(x.count, n, BACK_PICK, BACK_MAX, BACK_MAX)); });
+
+      var frontUniformity = uniformityTest(freqFront, n, FRONT_PICK, FRONT_MAX);
+      var backUniformity = uniformityTest(freqBack, n, BACK_PICK, BACK_MAX);
+      var pairTests = Shared.comb(FRONT_MAX, 2);
+      coTop.forEach(function (x) { Object.assign(x, pairStat(x.count, n, FRONT_MAX, FRONT_PICK, pairTests)); });
 
       return {
         n: n,
@@ -372,6 +475,7 @@
         tailOccFront: tailOccFront, tailOccBack: tailOccBack,
         acStats: acStats, mod3Top: mod3Top, mod3Freq: mod3Freq,
         coMatrix: coMatrix, coTop: coTop.slice(0, 15), coMax: coMax, pairExpected: +pairExpected.toFixed(2),
+        freqTest: { front: frontUniformity, back: backUniformity },
         prizeStats: prizeStats,
         frontPairTop: topFromMap(frontPairFreq, 20),
         frontTripleTop: topFromMap(frontTripleFreq, 20),
@@ -384,18 +488,22 @@
       var n = raw.length;
       var levels = {}, jackpot = [], payout = [], upgraded = 0, basic = 0, newRuleDraws = 0;
       var totalMoney = 0, totalSales = 0;
+      var missingPool = 0, missingSales = 0, missingAnnouncement = 0;
       var filter = GAME.prizeStats.nameFilter;
       var trackUpgrade = GAME.prizeStats.upgradeTracking;
       for (var i = 0; i < n; i++) {
         var d = raw[i];
-        var prizes = d[6] || [];
-        var sales = Number(d[5]) || 0;
-        // 该期开奖前奖池 = 上一期开奖后滚存（最早一期用当期值近似）
-        var pre = i + 1 < n ? (Number(raw[i + 1][4]) || 0) : (Number(d[4]) || 0);
+        var prizes = Array.isArray(d[6]) ? d[6] : [];
+        var sales = Shared.parseOptionalNumber(d[5]);
+        // 该期开奖前奖池 = 上一期开奖后滚存（最早一期用当期值近似）；缺失保留 null，不当成 0
+        var pre = i + 1 < n ? Shared.parseOptionalNumber(raw[i + 1][4]) : Shared.parseOptionalNumber(d[4]);
+        if (d[4] == null) missingPool++;
+        if (sales == null) missingSales++;
+        if (!prizes.length) missingAnnouncement++;
         // 「8 亿升级档」是 2026 新规产物，只统计新规施行后的期数，否则历史旧奖级的期数会被误算进来
         if (trackUpgrade && String(d[1]) >= GAME.newRuleDate) {
           newRuleDraws++;
-          if (pre >= GAME.upgradePool) upgraded++; else basic++;
+          if (pre != null && pre >= GAME.upgradePool) upgraded++; else basic++;
         }
         var drawMoney = 0;
         for (var j = 0; j < prizes.length; j++) {
@@ -410,8 +518,8 @@
           if (name === '一等奖') jackpot.push({ issue: d[0], date: d[1], count: cnt, amount: amt, prePool: pre });
         }
         totalMoney += drawMoney;
-        // 只统计「有开奖公告」的期次：早期期次官网未公布各奖级明细，若按 0 计入会严重拉低平均返奖率
-        if (sales > 0 && prizes.length) {
+        // 只统计「有开奖公告」且销量可解析的期次：早期期次官网未公布明细，若按 0 计入会严重拉低平均返奖率
+        if (sales != null && sales > 0 && prizes.length) {
           totalSales += sales;
           payout.push({ issue: d[0], date: d[1], sales: sales, money: drawMoney, rate: drawMoney / sales });
         }
@@ -432,6 +540,7 @@
         upgradedDraws: trackUpgrade ? upgraded : 0,
         basicDraws: trackUpgrade ? basic : 0,
         newRuleDraws: trackUpgrade ? newRuleDraws : n,
+        missingPool: missingPool, missingSales: missingSales, missingAnnouncement: missingAnnouncement,
         hasAnnouncement: jackpot.length
       };
     }
@@ -675,6 +784,8 @@
       var minHistory = opts.minHistory == null ? 200 : opts.minHistory;
       var methods = opts.methods || ['ensemble', 'freq', 'recent', 'omit', 'follow', 'hotcold', 'sumrange'];
       var withSeg = !!opts.segments;
+      var targetStart = opts.targetStart || 0;
+      var targetEnd = opts.targetEnd == null ? rows.length : opts.targetEnd;
       var i, t, k;
 
       function newAgg() {
@@ -688,10 +799,10 @@
       var half = withSeg ? Math.floor(K / 2) : 0;
 
       var done = 0;
-      for (t = 0; t < K && rows.length - t - 1 >= minHistory; t++) {
+      for (t = targetStart; t < targetStart + K && t < targetEnd && rows.length - t - 1 >= minHistory; t++) {
         var target = rows[t];
         var st = buildPredStats(rows.slice(t + 1));
-        var segKey = withSeg ? (t < half ? 'recent' : 'early') : null;
+        var segKey = withSeg ? (done < half ? 'recent' : 'early') : null;
         for (i = 0; i < methods.length; i++) {
           var mm = methods[i];
           var rng = Shared.mulberry32(seed + i * 7919);   // 每种方法用同一条随机流，横向可比
@@ -787,6 +898,213 @@
       return out;
     }
 
+    // ---------- 阶段 4：可复现策略实验（训练 / 保留段、多种子、随机对照） ----------
+    function clampExperimentInt(v, min, max, dflt) {
+      var n = Number(v);
+      if (!isFinite(n)) return dflt;
+      return Math.max(min, Math.min(max, Math.floor(n)));
+    }
+
+    function strategyRole(method) {
+      var roles = {
+        ensemble: '综合四项信号',
+        freq: '全期频次信号',
+        recent: '近期窗口信号',
+        omit: '遗漏回补信号',
+        follow: '转移跟随信号',
+        hotcold: '冷热分层抽样',
+        sumrange: '结构约束抽样'
+      };
+      return roles[method] || '统计策略';
+    }
+
+    function strategyAblationGroup(method) {
+      if (method === 'ensemble') return '综合策略；单项信号见 freq / recent / omit / follow';
+      if (['freq', 'recent', 'omit', 'follow'].indexOf(method) >= 0) return '综合策略的单信号消融';
+      return '独立结构策略';
+    }
+
+    function emptySegmentAgg() {
+      return { sample: 0, wins: 0, frontHits: 0, backHits: 0, money: 0, winRates: [], frontHitRates: [], runs: 0 };
+    }
+
+    function aggregateSegment(runs) {
+      var by = {};
+      var baseline = runs[0] && runs[0].baseline;
+      var periods = runs.reduce(function (sum, run) { return sum + (run && run.periods || 0); }, 0);
+      runs.forEach(function (run) {
+        if (!run || !Array.isArray(run.methods)) return;
+        run.methods.forEach(function (m) {
+          if (!m.sample) return;
+          var a = by[m.method] || (by[m.method] = emptySegmentAgg());
+          var wins = Math.round(m.winRate * m.sample);
+          a.sample += m.sample;
+          a.wins += wins;
+          a.frontHits += m.frontAvg * m.sample;
+          a.backHits += m.backAvg * m.sample;
+          a.money += m.avgPrize * m.sample;
+          a.winRates.push(m.winRate);
+          a.frontHitRates.push(m.frontHit1);
+          a.runs += 1;
+        });
+      });
+      var methods = Object.keys(by).map(function (key) {
+        var a = by[key];
+        var winRate = a.sample ? a.wins / a.sample : 0;
+        var ci = wilsonInterval(a.wins, a.sample);
+        var seedMean = a.winRates.length ? mean(a.winRates) : 0;
+        var seedSd = a.winRates.length > 1 ? stdDev(a.winRates) : 0;
+        return {
+          method: key,
+          name: (PRED_METHODS[key] || {}).name || key,
+          sample: a.sample,
+          wins: a.wins,
+          winRate: winRate,
+          ci: ci,
+          seedMean: seedMean,
+          seedSd: seedSd,
+          frontAvg: a.sample ? a.frontHits / a.sample : 0,
+          backAvg: a.sample ? a.backHits / a.sample : 0,
+          avgPrize: a.sample ? a.money / a.sample : 0,
+          winRateBySeed: a.winRates,
+          frontHit1BySeed: a.frontHitRates,
+          runs: a.runs
+        };
+      });
+      return { methods: methods, baseline: baseline, periods: periods, runs: runs.length };
+    }
+
+    function stabilitySummary(tuning, holdout, baseline) {
+      if (!tuning || !holdout || !tuning.sample || !holdout.sample || !baseline) {
+        return { state: 'insufficient', label: '样本不足', drift: null, sameSign: false };
+      }
+      var tuningAbove = tuning.winRate > baseline.winRate;
+      var holdoutAbove = holdout.winRate > baseline.winRate;
+      var sameSign = tuningAbove === holdoutAbove;
+      var drift = Math.abs(tuning.winRate - holdout.winRate);
+      var state = !sameSign ? 'reversed' : drift > 0.02 ? 'drift' : 'stable';
+      var label = !sameSign ? '两段方向反转' : drift > 0.02 ? '两段有漂移' : '两段同向';
+      return { state: state, label: label, drift: drift, sameSign: sameSign, tuningAbove: tuningAbove, holdoutAbove: holdoutAbove };
+    }
+
+    function experimentVerdict(m, tuning, holdout, baseline, stability) {
+      if (!holdout || !holdout.sample) return '保留段样本不足';
+      if (stability.state === 'reversed') return '方向在保留段反转，结果不稳定';
+      if (holdout.winRate <= baseline.winRate) return '保留段未优于随机基准';
+      if (m.adjustedP < 0.05 && holdout.ci.lo > baseline.winRate && stability.state === 'stable') {
+        return '保留段显示同向优势；样本仍有限，不构成预测依据';
+      }
+      return '两段同向，但未达校正显著水平，需更多样本';
+    }
+
+    function experiment(rows, opts) {
+      opts = opts || {};
+      var totalRows = Array.isArray(rows) ? rows.length : 0;
+      var minHistory = opts.minHistory == null ? 200 : Number(opts.minHistory);
+      var holdoutPeriods = clampExperimentInt(opts.holdoutPeriods, 5, 50, 20);
+      var tuningPeriods = clampExperimentInt(opts.tuningPeriods, 10, 200, 50);
+      var seedCount = clampExperimentInt(opts.seedCount, 1, 5, 3);
+      var trials = clampExperimentInt(opts.trials, 1, 20, 2);
+      var baseSeed = opts.seed == null ? 20260101 : Number(opts.seed) || 20260101;
+      var methods = opts.methods || Object.keys(PRED_METHODS);
+      var seeds = [];
+      for (var s = 0; s < seedCount; s++) seeds.push(baseSeed + s * 7919);
+
+      var available = totalRows >= minHistory + holdoutPeriods + 1;
+      if (!available) {
+        return {
+          available: false,
+          reason: '历史样本不足：至少需要 ' + minHistory + ' 期训练样本与保留集，当前 ' + totalRows + ' 期。',
+          totalRows: totalRows,
+          minHistory: minHistory,
+          holdoutPeriods: holdoutPeriods,
+          tuningPeriods: tuningPeriods,
+          seeds: seeds,
+          seedCount: seeds.length,
+          trials: trials,
+          methods: []
+        };
+      }
+
+      function runSegment(rows, offset, count, label) {
+        if (count <= 0) return null;
+        var runs = seeds.map(function (seed) {
+          return backtest(rows, {
+            targetStart: offset,
+            targetEnd: offset + count,
+            periods: count,
+            trials: trials,
+            minHistory: minHistory,
+            seed: seed,
+            methods: methods,
+            segments: false
+          });
+        });
+        var agg = aggregateSegment(runs);
+        agg.label = label;
+        agg.periods = count;
+        return agg;
+      }
+
+      var holdout = runSegment(rows, 0, holdoutPeriods, 'holdout');
+      var tuning = runSegment(rows, holdoutPeriods, tuningPeriods, 'tuning');
+      var baseline = (holdout && holdout.baseline) || (tuning && tuning.baseline);
+
+      var methodsOut = methods.map(function (method) {
+        var t = tuning && tuning.methods.find(function (x) { return x.method === method; });
+        var h = holdout && holdout.methods.find(function (x) { return x.method === method; });
+        var sample = (t ? t.sample : 0) + (h ? h.sample : 0);
+        var wins = (t ? t.wins : 0) + (h ? h.wins : 0);
+        var winRate = sample ? wins / sample : 0;
+        var ci = wilsonInterval(wins, sample);
+        var z = baseline ? zScore(winRate, baseline.winRate, sample) : 0;
+        var p = twoSidedP(z);
+        var adjustedP = bonferroniP(p, methods.length);
+        var riskDiff = baseline ? winRate - baseline.winRate : 0;
+        var effectSize = baseline ? 2 * (Math.asin(Math.sqrt(Math.max(0, Math.min(1, winRate)))) - Math.asin(Math.sqrt(Math.max(0, Math.min(1, baseline.winRate))))) : 0;
+        var stability = stabilitySummary(t, h, baseline);
+        var entry = {
+          method: method,
+          name: (PRED_METHODS[method] || {}).name || method,
+          desc: (PRED_METHODS[method] || {}).desc || '',
+          role: strategyRole(method),
+          ablationGroup: strategyAblationGroup(method),
+          tuning: t,
+          holdout: h,
+          sample: sample,
+          wins: wins,
+          winRate: winRate,
+          ci: ci,
+          z: z,
+          p: p,
+          adjustedP: adjustedP,
+          riskDiff: riskDiff,
+          effectSize: effectSize,
+          stability: stability
+        };
+        entry.verdict = experimentVerdict(entry, t, h, baseline, stability);
+        return entry;
+      });
+
+      return {
+        available: true,
+        totalRows: totalRows,
+        minHistory: minHistory,
+        holdoutPeriods: holdout.periods,
+        tuningPeriods: tuning ? tuning.periods : 0,
+        trials: trials,
+        seeds: seeds,
+        seedCount: seeds.length,
+        methods: methodsOut,
+        baseline: baseline,
+        splits: {
+          holdout: { periods: holdout.periods, sample: holdout.methods.reduce(function (sum, m) { return sum + m.sample; }, 0) },
+          tuning: tuning ? { periods: tuning.periods, sample: tuning.methods.reduce(function (sum, m) { return sum + m.sample; }, 0) } : null
+        },
+        disclaimer: '保留集仅作样本外检查；不要根据同一保留集反复挑选策略。历史偏差不能预测下期开奖结果。'
+      };
+    }
+
     return {
       computeAll: computeAll,
       rollingOccurrence: rollingOccurrence,
@@ -805,9 +1123,17 @@
       predictMethod: predictMethod,
       countMatch: countMatch,
       backtest: backtest,
+      experiment: experiment,
       movingAvg: movingAvg,
       mean: mean,
-      median: median
+      median: median,
+      wilsonInterval: wilsonInterval,
+      twoSidedP: twoSidedP,
+      chiSquareP: chiSquareP,
+      bonferroniP: bonferroniP,
+      frequencyStat: frequencyStat,
+      uniformityTest: uniformityTest,
+      pairStat: pairStat
     };
   }
 

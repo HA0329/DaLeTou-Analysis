@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Shared = require('../js/dlt-shared.js');
+const SsqShared = require('../js/ssq-shared.js');
 
 test('常量与奖池升级线', () => {
   assert.equal(Shared.FRONT_MAX, 35);
@@ -104,6 +105,59 @@ test('dataFileContent ↔ parseDataFileText 往返一致', () => {
   assert.match(text, /^\/\/ 大乐透历史开奖数据/);
   assert.match(text, /var RAW_DATA = \[/);
   assert.deepEqual(Shared.parseDataFileText(text), rows);
+});
+
+test('缺失值：0 / null / 占位符语义分离', () => {
+  assert.equal(Shared.parseOptionalNumber(0), 0);
+  assert.equal(Shared.parseOptionalNumber('0'), 0);
+  assert.equal(Shared.parseOptionalNumber(null), null);
+  assert.equal(Shared.parseOptionalNumber(undefined), null);
+  assert.equal(Shared.parseOptionalNumber(''), null);
+  assert.equal(Shared.parseOptionalNumber('---'), null);
+  assert.equal(Shared.parseOptionalNumber('unknown'), null);
+  assert.equal(Shared.parseOptionalNumber('315,878,206'), 315878206);
+  assert.equal(Shared.optionalMoneyText(null), '—');
+});
+
+test('上下文：缺失奖池 / 销量保留 null，不折成 0', () => {
+  const rows = [['26098', '2026-08-29', [7, 9, 18, 19, 21], [2, 9], null, null, []],
+    ['26097', '2026-08-26', [3, 10, 12, 20, 25], [1, 9], 1e8, 1e8, []]];
+  const ctx = Shared.buildLatestContext(rows);
+  assert.equal(ctx.afterPool, null);
+  assert.equal(ctx.sales, null);
+  assert.equal(ctx.nextUpgraded, false);
+});
+
+test('本地质量报告：统计缺失值并捕获结构错误', () => {
+  const rows = [['26098', '2026-08-29', [7, 9, 18, 19, 21], [2, 9], null, null, []],
+    ['26097', '2026-08-26', [3, 10, 12, 20, 25], [1, 9], 1e8, 1e8, [['一等奖', 1, 5000000]]]];
+  const report = Shared.analyzeDataQuality(rows);
+  assert.equal(report.ok, true);
+  assert.equal(report.counts.missingPool, 1);
+  assert.equal(report.counts.missingSales, 1);
+  assert.equal(report.counts.missingAnnouncement, 1);
+  assert.equal(report.checks.rules.ruleVersion, 'dlt-2026-02-02');
+
+  rows[1][2] = [1, 2, 3, 4, 36];
+  const bad = Shared.analyzeDataQuality(rows);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.issues.some((x) => x.code === 'numbers'));
+});
+
+test('本地质量报告：双色球年度期号切换不误报跳号', () => {
+  const rows = [['2026001', '2026-01-01', [1, 2, 3, 4, 5, 6], [7], null, null, []],
+    ['2025153', '2025-12-30', [1, 2, 3, 4, 5, 8], [6], null, null, []]];
+  const report = SsqShared.analyzeDataQuality(rows);
+  assert.equal(report.checks.continuity.ok, true);
+  assert.equal(report.issues.filter((x) => x.code === 'continuity').length, 0);
+});
+
+test('数据元信息：写入规则版本与来源核验信息', () => {
+  const rows = [['26098', '2026-08-29', [7, 9, 18, 19, 21], [2, 9], 1e8, 1e8, []]];
+  const text = Shared.dataFileContent(rows, { source: 'test-source', sourceName: '测试来源', generatedAt: '2026-12-18T00:00:00.000Z' });
+  const meta = Shared.parseDataMetaText(text);
+  assert.equal(meta.ruleVersion, 'dlt-2026-02-02');
+  assert.deepEqual(meta.sourceInfo, { primary: 'test-source', verified: true });
 });
 
 test('parseDataFileText：缺少标记 / 数据块不完整时报错', () => {

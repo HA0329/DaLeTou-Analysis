@@ -35,6 +35,11 @@
     var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
+  function toOptional(v) {
+    if (v == null || String(v).trim() === '' || String(v).trim() === '---') return null;
+    var n = Number(String(v).replace(/,/g, ''));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
   function issueKey(v) { return String(v == null ? '' : v).trim(); }
   function splitNums(v) {
     return String(v == null ? '' : v).trim().split(/[\s,，]+/).filter(Boolean).map(Number);
@@ -136,7 +141,7 @@
         prizes.push(['六等奖翻番奖', toNum(it.zj6), toNum(it.mj6)]);
       }
     });
-    return [issue, dateOnly(it.date), red, blue, toNum(it.poolmoney), toNum(it.sales), prizes];
+    return [issue, dateOnly(it.date), red, blue, toOptional(it.poolmoney), toOptional(it.sales), prizes];
   }
 
   var CWL = {
@@ -244,7 +249,7 @@
         if (!name) return;
         prizes.push([name, toNum(p.prizeCount), toNum(p.prizeMoney)]);
       });
-      return [issue, dateOnly(it.openTime), red, blue, toNum(it.poolMoney), toNum(it.saleMoney), prizes];
+      return [issue, dateOnly(it.openTime), red, blue, toOptional(it.poolMoney), toOptional(it.saleMoney), prizes];
     }
   };
 

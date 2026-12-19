@@ -37,6 +37,11 @@
     var n = Number(String(v == null ? '' : v).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : 0;
   }
+  function toOptional(v) {
+    if (v == null || String(v).trim() === '' || String(v).trim() === '---') return null;
+    var n = Number(String(v).replace(/,/g, ''));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
   function splitNums(s) {
     return String(s == null ? '' : s).trim().split(/\s+/).filter(Boolean).map(Number);
   }
@@ -72,7 +77,7 @@
         prizes.push([name + '(追加)', toNum(add.awardNum), toNum(add.awardMoney)]);
       }
     });
-    return [issue, String(it.openTime || '').slice(0, 10), front, back, toNum(it.prizePoolMoney), toNum(it.saleMoney), prizes];
+    return [issue, String(it.openTime || '').slice(0, 10), front, back, toOptional(it.prizePoolMoney), toOptional(it.saleMoney), prizes];
   }
 
   // ---------- HTTP ----------
@@ -263,7 +268,7 @@
         var name = desc.replace(/^追加/, '') + (desc.indexOf('追加') === 0 ? '(追加)' : '');
         prizes.push([name, toNum(p.prizeCount), toNum(p.prizeMoney)]);
       });
-      return [issue, String(it.openTime || '').slice(0, 10), front, back, toNum(it.poolMoney), toNum(it.saleMoney), prizes];
+      return [issue, String(it.openTime || '').slice(0, 10), front, back, toOptional(it.poolMoney), toOptional(it.saleMoney), prizes];
     }
   };
 

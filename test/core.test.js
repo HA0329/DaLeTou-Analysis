@@ -104,6 +104,18 @@ test('computeAll：奖金与返奖率', () => {
   assert.equal(ps.upgradedDraws, 0);
 });
 
+test('computePrizeStats：缺失销量不进入返奖率统计', () => {
+  const rows = [
+    ['00003', '2020-01-03', [1, 2, 3, 4, 5], [1, 2], 100000000, null, [['一等奖', 1, 5000000]]],
+    ['00002', '2020-01-02', [1, 2, 3, 4, 6], [1, 3], 200000000, 2000, []],
+    ['00001', '2020-01-01', [10, 20, 30, 34, 35], [5, 12], 300000000, 3000, []]
+  ];
+  const S = Core.computeAll(rows);
+  assert.equal(S.prizeStats.missingSales, 1);
+  assert.equal(S.prizeStats.payout.length, 0);
+  assert.equal(S.prizeStats.totalSales, 0);
+});
+
 test('computeAll：空数据抛错', () => {
   assert.throws(() => Core.computeAll([]), /数据为空/);
 });
@@ -131,6 +143,31 @@ test('rollingOccurrence：滑动窗口计数', () => {
   assert.equal(r.labels.length, 3);
   const r2 = Core.rollingOccurrence(SYNTH, 'b', 1, 3);
   assert.deepEqual(r2.series, [null, null, 2]);
+});
+
+test('统计检验：Wilson 区间、卡方检验与 Bonferroni 校正', () => {
+  const ci = Core.wilsonInterval(20, 100);
+  assert.ok(ci.lo <= 0.2 && 0.2 <= ci.hi, '中心比例应落在 Wilson 区间内');
+  assert.ok(ci.lo >= 0 && ci.hi <= 1);
+
+  assert.equal(Core.bonferroniP(0.001, 35), 0.035);
+  assert.equal(Core.bonferroniP(0.9, 35), 1);
+  assert.equal(Core.chiSquareP(0, 34), 1);
+  assert.ok(Core.chiSquareP(100, 34) < 0.05);
+
+  const st = Core.frequencyStat(50, 350, 5, 35, 35);
+  assert.equal(st.expected, 50);
+  assert.equal(st.z, 0);
+  assert.equal(st.adjustedP, 1);
+  assert.ok(st.ciLow <= st.expectedRate && st.expectedRate <= st.ciHigh);
+
+  const S = Core.computeAll(SYNTH);
+  assert.ok(S.freqTest.front.pValue >= 0 && S.freqTest.front.pValue <= 1);
+  assert.ok(S.freqTest.back.pValue >= 0 && S.freqTest.back.pValue <= 1);
+  S.frontFreqList.forEach((x) => {
+    assert.ok(x.adjustedP >= x.p - 1e-4, '校正后 p 不应低于原始 p 过多');
+    assert.ok(x.ciLow >= 0 && x.ciHigh <= 1);
+  });
 });
 
 test('backtest：同种子结果可复现且结构完整', () => {
@@ -285,6 +322,16 @@ test('真实数据：频次 / 分布 / 矩阵等守恒关系', { skip: !REAL && 
   for (let a = 1; a <= 35; a++) for (let b = a + 1; b <= 35; b++) co += S.coMatrix[a][b];
   assert.equal(co, 10 * n);
   assert.ok(Math.abs(S.pairExpected - n * 20 / 1190) < 0.01);
+
+  ['front', 'back'].forEach((zone) => {
+    const t = S.freqTest[zone];
+    assert.ok(t.df > 0 && Number.isFinite(t.statistic));
+    assert.ok(t.pValue >= 0 && t.pValue <= 1);
+  });
+  S.coTop.forEach((x) => {
+    assert.ok(x.adjustedP >= x.p - 1e-4);
+    assert.ok(x.ciLow >= 0 && x.ciHigh <= 1);
+  });
 
   assert.ok(S.frontOmit.every((o) => o.curOmit >= 0 && o.curOmit <= n));
   assert.ok(S.backOmit.every((o) => o.curOmit >= 0 && o.curOmit <= n));
