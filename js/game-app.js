@@ -2241,6 +2241,33 @@
       '<ul class="dm-issues">' + issueHtml + '</ul>';
   }
 
+  // 在线比对：联网取近期期号序列与本地快照核对；在线源不可用时退回本地规则判断
+  function renderOnlineVerify() {
+    var box = $('dmOnline');
+    if (!box) return;
+    if (!Sources || typeof Sources.verifyContinuity !== 'function') { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="dm-source"><span class="st"></span><span class="nm">在线比对</span><span class="ms">正在联网核对近期期号…</span><span class="rt">请稍候</span></div>';
+    Sources.verifyContinuity(state.rows, EP.healthArgs || { jsonp: true, timeout: 10000 }).then(function (v) {
+      if (!v.online) {
+        box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">在线比对</span><span class="ms">在线源不可用（' + esc(v.reason) + '），以下为本地规则判断</span></div>';
+        return;
+      }
+      var src = '来源：' + esc(v.sourceName) + ' · 近期 ' + v.totalOnline + ' 期';
+      var parts = [];
+      // 在线只返回近期窗口：missing（在线有、本地无）才是可判定的缺期；
+      // extra 受窗口覆盖限制不具结论性，这里不展示为问题，避免把历史期误报成本地多出。
+      if (!v.missing.length) {
+        parts.push('<li class="dm-issue ok">近期在线序列与本地一致，未发现缺期或跳号（' + src + '）</li>');
+      } else {
+        parts.push('<li class="dm-issue bad">本地缺少 ' + v.missing.length + ' 期：' + esc(v.missing.slice(0, 10).join('、')) + (v.missing.length > 10 ? ' 等' : '') + '</li>');
+        parts.push('<li class="dm-issue ok">在线比对（' + src + '）</li>');
+      }
+      box.innerHTML = '<ul class="dm-issues">' + parts.join('') + '</ul>';
+    }).catch(function (e) {
+      box.innerHTML = '<div class="dm-source"><span class="st bad"></span><span class="nm">在线比对</span><span class="ms">核对失败：' + esc(e.message) + '</span></div>';
+    });
+  }
+
   function renderDataSummary() {
     var m = state.meta || {}, rows = state.rows, last = rows[0];
     var meta = window[D.metaVar] || {};
@@ -2279,6 +2306,7 @@
   function openDataModal() {
     renderDataSummary();
     openModal('dataModal');
+    renderOnlineVerify();
     probeSources();
   }
 

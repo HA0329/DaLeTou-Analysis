@@ -290,6 +290,17 @@
       return true;
     }
 
+    // 本地快照与在线期号集合做差集：
+    //   missing = 在线有、本地无（本地缺期）；extra = 本地有、在线无（本地多出 / 在线源未列出）
+    function diffIssueSets(localRows, onlineIssues) {
+      var localSet = Object.create(null), onlineSet = Object.create(null);
+      (localRows || []).forEach(function (r) { if (r && r[0] != null) localSet[String(r[0])] = true; });
+      (onlineIssues || []).forEach(function (k) { if (k != null) onlineSet[String(k)] = true; });
+      var missing = Object.keys(onlineSet).filter(function (k) { return !localSet[k]; }).sort();
+      var extra = Object.keys(localSet).filter(function (k) { return !onlineSet[k]; }).sort();
+      return { missing: missing, extra: extra };
+    }
+
     // 本地数据质量报告：不阻断页面，只把结构 / 号码 / 连续性 / 缺失值 / 公告问题汇总给数据诊所。
     function analyzeDataQuality(rows, opts) {
       opts = opts || {};
@@ -504,7 +515,7 @@
       isDrawDay: isDrawDay, nextDrawInfo: nextDrawInfo, prevDrawInfo: prevDrawInfo,
       mulberry32: mulberry32, sampleUniform: sampleUniform, sampleWeighted: sampleWeighted, comb: comb,
       buildDrawContext: buildDrawContext, buildLatestContext: buildLatestContext,
-      assertRows: assertRows, analyzeDataQuality: analyzeDataQuality, mergeRows: mergeRows,
+      assertRows: assertRows, analyzeDataQuality: analyzeDataQuality, diffIssueSets: diffIssueSets, mergeRows: mergeRows,
       dataFileContent: dataFileContent, parseDataFileText: parseDataFileText, parseDataMetaText: parseDataMetaText,
       parseNumsInput: parseNumsInput, buildCsv: buildCsv
     };

@@ -476,6 +476,47 @@
     return err;
   }
 
+  // 在线连续性核验：抓可用源近期期号集合与本地快照差集；
+  // 全部源不可用时返回 online:false，由页面退回本地规则判断。
+  function verifyContinuity(existingRows, opts) {
+    opts = opts || {};
+    var order = (opts.sources && opts.sources.length ? opts.sources : SOURCE_ORDER)
+      .filter(function (id) { return ADAPTERS[id]; });
+    var errors = [];
+
+    function issuesOf(adapter, list) {
+      return list.map(function (it) { return itemIssue(adapter, it); }).filter(Boolean);
+    }
+
+    function tryOne(index) {
+      if (index >= order.length) {
+        return Promise.resolve({
+          online: false,
+          reason: errors.length ? errors.map(function (e) { return e.name + '：' + e.message; }).join('；') : '在线源不可用'
+        });
+      }
+      var adapter = ADAPTERS[order[index]];
+      var ctx = {
+        pageSize: opts.pageSize || adapter.pageSize,
+        timeout: opts.timeout || 12000, retries: 0,
+        jsonp: opts.jsonp, sportteryBase: opts.sportteryBase
+      };
+      return fetchPage(adapter, 1, ctx).then(function (res) {
+        var onlineIssues = issuesOf(adapter, res.list);
+        var diff = Shared.diffIssueSets(existingRows, onlineIssues);
+        return {
+          online: true, sourceId: adapter.id, sourceName: adapter.name,
+          totalLocal: (existingRows || []).length, totalOnline: res.total || onlineIssues.length,
+          checkedAt: Date.now(), missing: diff.missing, extra: diff.extra
+        };
+      }).catch(function (e) {
+        errors.push({ id: adapter.id, name: adapter.name, message: e.message });
+        return tryOne(index + 1);
+      });
+    }
+    return tryOne(0);
+  }
+
   // 数据源健康检查（用于「数据诊所」与 CI 日志）
   function health(opts) {
     opts = opts || {};
@@ -504,6 +545,7 @@
     ADAPTERS: ADAPTERS,
     update: update,
     health: health,
+    verifyContinuity: verifyContinuity,
     fetchAll: fetchAll,
     fetchNew: fetchNew,
     fetchZhcxBrowser: fetchZhcxBrowser,

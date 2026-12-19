@@ -756,6 +756,7 @@ tr.rec-open td{background:var(--warm);}
 .dm-cell span{font-size:10px; letter-spacing:1.2px; color:var(--muted); text-transform:uppercase;}
 .dm-cell b{display:block; margin-top:4px; font-size:16px; font-variant-numeric:tabular-nums;}
 .dm-quality{margin-top:16px;}
+.dm-online{margin-top:16px;}
 .dm-issues{margin:12px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:8px;}
 .dm-issue{padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); font-size:12.5px; color:var(--ink); line-height:1.6;}
 .dm-issue.ok{color:var(--green);}

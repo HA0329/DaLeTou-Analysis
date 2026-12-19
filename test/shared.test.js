@@ -179,6 +179,16 @@ test('本地质量报告：双色球同一年内缺号同样判定为年内跳�
   assert.match(cont[0].message, /年内跳号：2026145 → 2026147（缺 1 期）/);
 });
 
+test('期号差集：区分本地缺期（在线有）与本地多出（在线无）', () => {
+  const local = [['26145'], ['26144']];
+  const diff = Shared.diffIssueSets(local, ['26145', '26146']);
+  assert.deepEqual(diff.missing, ['26146']);
+  assert.deepEqual(diff.extra, ['26144']);
+  const same = Shared.diffIssueSets(local, ['26145', '26144']);
+  assert.deepEqual(same.missing, []);
+  assert.deepEqual(same.extra, []);
+});
+
 test('数据元信息：写入规则版本与来源核验信息', () => {
   const rows = [['26098', '2026-08-29', [7, 9, 18, 19, 21], [2, 9], 1e8, 1e8, []]];
   const text = Shared.dataFileContent(rows, { source: 'test-source', sourceName: '测试来源', generatedAt: '2026-12-18T00:00:00.000Z' });

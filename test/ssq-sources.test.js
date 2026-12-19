@@ -108,3 +108,29 @@ test('双色球 HTML / JS 按钮与数据源契约', () => {
   assert.match(server, /pathname === '\/save-ssq-data'/);
   assert.match(server, /SsqShared\.assertRows/);
 });
+
+test('在线比对：核对近期期号，返回本地缺期（在线有、本地无）', async () => {
+  const originalFetch = global.fetch;
+  const online = [cwlItem(latest), { code: '2026150', red: '1,2,3,4,5,6', blue: '7' }];
+  global.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ state: 0, result: online }) });
+  try {
+    const v = await Sources.verifyContinuity(rows, { sources: ['cwl'], cwlBase: 'https://example.test/ssq-api' });
+    assert.equal(v.online, true);
+    assert.deepEqual(v.missing, ['2026150']);
+    assert.equal(v.sourceName, '中国福彩官网');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('在线比对：全部源不可用时降级为 online:false 并给出原因', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => { throw new Error('网络不可用'); };
+  try {
+    const v = await Sources.verifyContinuity(rows, { sources: ['cwl'], cwlBase: 'https://example.test/ssq-api' });
+    assert.equal(v.online, false);
+    assert.ok(v.reason && v.reason.length > 0);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
