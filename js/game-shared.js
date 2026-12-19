@@ -362,14 +362,28 @@
           }
         }
       }
-      var issuesNum = rows.map(function (r) { return Number(r && r[0]); }).filter(function (x) { return Number.isFinite(x); });
-      for (var g = 1; g < issuesNum.length; g++) {
-        var prevIssue = String(rows[g - 1] && rows[g - 1][0] || '');
-        var currIssue = String(rows[g] && rows[g][0] || '');
-        var crossYear = currIssue.length === 7 && prevIssue.length === 7 && currIssue.slice(0, 4) !== prevIssue.slice(0, 4);
-        if (crossYear) continue;
-        if (issuesNum[g] > issuesNum[g - 1]) push('warning', 'continuity', '期号顺序异常：' + issuesNum[g - 1] + ' → ' + issuesNum[g]);
-        if (issuesNum[g] < issuesNum[g - 1] - 1) push('warning', 'continuity', '期号存在跳号：' + issuesNum[g] + ' → ' + issuesNum[g - 1]);
+      // 期号 = 年份前缀 + 3 位年内序号。跨年时序号回到 001 属正常重置；
+      // 只有同一年内序号不连续（缺号）才判定为跳号，避免把年度换号误报成跳号。
+      function parseIssue(issue) {
+        var s = String(issue == null ? '' : issue);
+        if (!issueRe.test(s)) return null;
+        return { year: parseInt(s.slice(0, s.length - 3), 10), seq: parseInt(s.slice(-3), 10), raw: s };
+      }
+      for (var g = 1; g < rows.length; g++) {
+        var p = parseIssue(rows[g - 1] && rows[g - 1][0]); // 较新一期
+        var c = parseIssue(rows[g] && rows[g][0]);         // 较旧一期
+        if (!p || !c) continue; // 格式异常已在结构校验中上报
+        if (c.year === p.year) {
+          if (p.seq <= c.seq) {
+            push('warning', 'continuity', '期号顺序异常：' + c.raw + ' → ' + p.raw);
+          } else if (p.seq - c.seq > 1) {
+            push('warning', 'continuity', '年内跳号：' + c.raw + ' → ' + p.raw + '（缺 ' + (p.seq - c.seq - 1) + ' 期）');
+          }
+        } else if (c.year > p.year) {
+          // 较旧一期的年份反而更大，属排列或数据异常
+          push('warning', 'continuity', '期号顺序异常：' + c.raw + ' → ' + p.raw);
+        }
+        // c.year < p.year 为跨年正常重置；本地快照无法核对上一年是否完整，不报跳号
       }
       report.checks.structure.ok = !issues.some(function (x) { return x.code === 'structure'; });
       report.checks.numbers.ok = !issues.some(function (x) { return x.code === 'numbers'; });

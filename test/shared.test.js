@@ -152,6 +152,33 @@ test('本地质量报告：双色球年度期号切换不误报跳号', () => {
   assert.equal(report.issues.filter((x) => x.code === 'continuity').length, 0);
 });
 
+test('本地质量报告：大乐透年度换号（25150 → 26001）不误报跳号', () => {
+  const rows = [['26001', '2026-01-01', [7, 9, 18, 19, 21], [2, 9], null, null, []],
+    ['25150', '2025-12-31', [3, 10, 12, 20, 25], [1, 9], null, null, []]];
+  const report = Shared.analyzeDataQuality(rows);
+  assert.equal(report.checks.continuity.ok, true);
+  assert.equal(report.issues.filter((x) => x.code === 'continuity').length, 0);
+});
+
+test('本地质量报告：大乐透同一年内缺号判定为年内跳号并标注缺期数', () => {
+  const rows = [['26147', '2026-12-20', [7, 9, 18, 19, 21], [2, 9], null, null, []],
+    ['26145', '2026-12-16', [3, 10, 12, 20, 25], [1, 9], null, null, []]];
+  const report = Shared.analyzeDataQuality(rows);
+  const cont = report.issues.filter((x) => x.code === 'continuity');
+  assert.equal(cont.length, 1);
+  assert.match(cont[0].message, /年内跳号：26145 → 26147/);
+  assert.match(cont[0].message, /缺 1 期/);
+});
+
+test('本地质量报告：双色球同一年内缺号同样判定为年内跳号', () => {
+  const rows = [['2026147', '2026-12-20', [1, 2, 3, 4, 5, 6], [7], null, null, []],
+    ['2026145', '2026-12-16', [1, 2, 3, 4, 5, 8], [6], null, null, []]];
+  const report = SsqShared.analyzeDataQuality(rows);
+  const cont = report.issues.filter((x) => x.code === 'continuity');
+  assert.equal(cont.length, 1);
+  assert.match(cont[0].message, /年内跳号：2026145 → 2026147（缺 1 期）/);
+});
+
 test('数据元信息：写入规则版本与来源核验信息', () => {
   const rows = [['26098', '2026-08-29', [7, 9, 18, 19, 21], [2, 9], 1e8, 1e8, []]];
   const text = Shared.dataFileContent(rows, { source: 'test-source', sourceName: '测试来源', generatedAt: '2026-12-18T00:00:00.000Z' });
