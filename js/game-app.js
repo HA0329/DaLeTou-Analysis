@@ -2519,7 +2519,8 @@
       var tr = ev.target.closest('tr[data-issue]');
       if (!tr) return;
       var issue = tr.dataset.issue;
-      recOpen[issue] = !recOpen[issue];
+      // 收起时要删除键，而不是置为 false——否则「已展开 N 期公告」会把已收起/翻页前的期数也算进去
+      if (recOpen[issue]) delete recOpen[issue]; else recOpen[issue] = true;
       renderRecords();
     });
     $('btnPrev').addEventListener('click', function () { recPage--; renderRecords(); });
@@ -2594,6 +2595,24 @@
     $('backbottom').addEventListener('click', function (ev) {
       ev.preventDefault();
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+    });
+
+    // 页内锚点（导航、品牌、查看最新一期、回到顶部）：统一用 JS 定位滚动，
+    // 不依赖浏览器原生 hash 跳转——部分内核在连续锚点跳转时会把落点算回上一分区，
+    // 这里显式计算目标位置并只更新地址栏 hash（replaceState 不触发原生滚动）。
+    document.addEventListener('click', function (ev) {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      var link = ev.target && ev.target.closest ? ev.target.closest('a[href^="#"]') : null;
+      if (!link || link.id === 'backbottom') return;
+      var href = link.getAttribute('href');
+      var el = href && href.length > 1 ? document.getElementById(href.slice(1)) : null;
+      if (!el) return;
+      ev.preventDefault();
+      var margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+      var top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - margin);
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' });
+      if (history.replaceState) history.replaceState(null, '', '#' + href.slice(1));
     });
 
     // 吸顶栏高度变化 → 修正锚点偏移

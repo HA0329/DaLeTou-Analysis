@@ -349,7 +349,12 @@
       if (disabled[id]) return { ok: true, noop: true };
       var deps = dependentsOf(id);
       if (deps.length) {
-        return { ok: false, reason: '被以下已启用插件依赖：' + deps.join('、') + '；请先停用它们' };
+        // 面向用户展示插件中文名（附 id 便于排查），避免只看到 experiment-lab 这类内部标识
+        var depLabels = deps.map(function (depId) {
+          var d = defs[depId];
+          return d && d.name ? d.name + '（' + depId + '）' : depId;
+        });
+        return { ok: false, reason: '被以下已启用插件依赖：' + depLabels.join('、') + '；请先停用它们，再停用本插件' };
       }
       if (typeof rt.unbind === 'function') {
         try { rt.unbind(); } catch (e) { /* 清理异常不阻断停用 */ }

@@ -194,6 +194,7 @@
           $('ckBack').value = h.b;
           $('ckTerm').value = h.term || '';
           if (appendToggleEl()) appendToggleEl().checked = !!h.append;
+          persistInput();
           doCheck();
         });
       });

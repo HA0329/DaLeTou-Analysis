@@ -1123,7 +1123,7 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
 .pick-more{text-align:center;margin-top:6px;}
 .lab-result-total{font-size:14px;color:var(--ink);font-weight:700;}
 .modal-note{margin:0 0 10px;font-size:13.5px;color:var(--muted);line-height:1.8;}
-.share-preview{width:220px;max-width:100%;display:block;border-radius:10px;border:1px solid var(--line);}
+.share-preview{width:220px;max-width:100%;height:auto;aspect-ratio:1/1;display:block;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);}
 .mt8{margin-top:8px;}
 .sw1{background:#2f6fd6;}
 .sw2{background:#7fa4e0;}
