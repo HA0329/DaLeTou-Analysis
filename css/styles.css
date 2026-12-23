@@ -1383,3 +1383,74 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
   .cards{grid-template-columns:1fr;}
   .brand{display:none;}
 }
+
+/* ==========================================================================
+   v3.2.0 新增：随机性实验室 / 早期数据提示 / 期望账 / 数据指纹 / 差一点 / 数据诊所均匀性
+   ========================================================================== */
+/* --- 随机性实验室 --- */
+.rlab-tabs{display:flex; gap:8px; margin:2px 0 14px; flex-wrap:wrap;}
+.rlab-tab{padding:8px 16px; border:1px solid var(--line); border-radius:999px; background:var(--surface-2); color:var(--muted); font-size:13px; font-weight:600; cursor:pointer; transition:background .15s,color .15s,border-color .15s;}
+.rlab-tab:hover{border-color:var(--line-strong); color:var(--ink);}
+.rlab-tab.active{background:var(--blue); border-color:var(--blue); color:#fff;}
+.rlab-pane[hidden]{display:none;}
+.rlab-quick{margin-top:8px;}
+.rlab-slider{display:inline-flex; align-items:center; gap:8px;}
+.rlab-slider input[type=range]{width:min(240px,46vw); accent-color:var(--blue);}
+.rlab-stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin:12px 0 4px;}
+.rlab-stat,.expect-tile{background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px;}
+.rlab-stat .k,.expect-tile .k{display:block; font-size:11.5px; color:var(--muted);}
+.rlab-stat b,.expect-tile b{display:block; margin-top:5px; font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.3px;}
+.rlab-stat .s,.expect-tile .s{display:block; margin-top:4px; font-size:11.5px; color:var(--muted); line-height:1.55;}
+.rlab-stat.neg b,.expect-tile.neg b{color:var(--red-d);}
+.rlab-stat.pos b,.expect-tile.pos b{color:var(--green);}
+.rlab-actions{display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px;}
+.rlab-verdict.bad{border-color:rgba(200,16,46,.3);}
+.rlab-verdict.ok{border-color:rgba(31,122,82,.3);}
+.rlab-verdict.bad .v{color:var(--red-d);}
+.rlab-verdict.ok .v{color:var(--green);}
+.rlab-row-bad td{background:var(--red-soft);}
+.rlab-vs{display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:center; margin-bottom:8px;}
+.rlab-vs-col{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; min-width:0;}
+.rlab-vs-col.clean{border-color:rgba(31,122,82,.35);}
+.rlab-vs-col .k{font-size:11.5px; color:var(--muted); margin-bottom:6px;}
+.rlab-vs-arrow{font-size:18px; color:var(--muted); font-weight:700;}
+.rlab-top-list{display:flex; flex-wrap:wrap; gap:6px 10px;}
+.rlab-top-item{display:inline-flex; align-items:center; gap:4px; font-size:12.5px; color:var(--ink-2); font-variant-numeric:tabular-nums;}
+
+/* --- 频率面板早期数据提示条 --- */
+.early-note{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 14px; padding:12px 14px; border:1px solid rgba(200,16,46,.28); border-left:4px solid var(--red); border-radius:12px; background:var(--red-soft); font-size:13px; line-height:1.7; color:var(--ink);}
+.early-note[hidden]{display:none;}
+.early-note-main{flex:1 1 320px; min-width:0;}
+.early-note-actions{display:flex; gap:8px; flex-wrap:wrap;}
+
+/* --- 规则页期望账 --- */
+.expect-box{margin-top:18px; padding:16px 18px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2);}
+.expect-box h3{font-size:14.5px; margin:0 0 8px;}
+.expect-ctrl{margin:6px 0 10px;}
+.expect-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin:8px 0 12px;}
+.expect-tile{background:var(--surface);}
+.expect-facts{margin:6px 0 0; padding-left:20px; font-size:13px; line-height:1.85; color:var(--ink-2);}
+.expect-facts li{margin-bottom:6px;}
+.expect-facts li.dim-color{font-size:12px;}
+
+/* --- 页脚数据指纹 --- */
+.data-fingerprint{font-size:11.5px; color:var(--muted); font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; letter-spacing:.2px; cursor:help; border-bottom:1px dashed var(--line-strong);}
+
+/* --- 中奖查询「差一点」 --- */
+.ck-near{margin-top:6px !important; padding:8px 12px; border-radius:10px; background:var(--blue-soft); color:var(--ink); font-size:13px;}
+.ck-near b{color:var(--blue-d);}
+
+/* --- 数据诊所：历史均匀性摘要 --- */
+.dm-uniformity{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2);}
+.dm-uni-text{flex:1 1 280px; min-width:0; font-size:13px;}
+.dm-uni-flag{display:inline-block; margin-left:4px; padding:1px 8px; border-radius:999px; font-size:11.5px; font-weight:700;}
+.dm-uni-flag.bad{background:var(--red-soft); color:var(--red-d);}
+.dm-uni-flag.ok{background:var(--green-soft); color:var(--green);}
+.dm-uni-detail{margin-top:4px; font-size:12px; color:var(--muted); line-height:1.65;}
+
+@media (max-width:640px){
+  .rlab-vs{grid-template-columns:1fr; gap:6px;}
+  .rlab-vs-arrow{transform:rotate(90deg); text-align:center; line-height:1;}
+  .rlab-stat b,.expect-tile b{font-size:19px;}
+  .expect-box{padding:12px 12px;}
+}

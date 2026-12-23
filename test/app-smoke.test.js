@@ -20,7 +20,7 @@ const rawData = Shared.parseDataFileText(fs.readFileSync(path.join(ROOT, 'data.j
 function bootPage(opts) {
   const env = createSandbox(Object.assign({ rawData }, opts));
   vm.createContext(env.sandbox);
-  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js', 'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js', 'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js', 'js/plugins/experiment-lab.js', 'js/plugins/history-records.js', 'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
+  ['js/game-rules.js', 'js/game-shared.js', 'js/dlt-shared.js', 'js/dlt-sources.js', 'js/game-core.js', 'js/dlt-core.js', 'js/dlt-charts.js', 'js/feature-registry.js', 'js/plugin-host.js', 'js/builtin-plugins.js', 'js/plugins/overview-workbench.js', 'js/plugins/frequency-analysis.js', 'js/plugins/visualization-core.js', 'js/plugins/prize-tools.js', 'js/plugins/experiment-lab.js', 'js/plugins/history-records.js', 'js/plugins/pick-lab-tool.js', 'js/plugins/number-check.js', 'js/plugins/randomness-lab.js', 'js/game-check.js', 'js/dlt-check.js', 'js/game-share.js', 'js/dlt-share.js', 'js/game-app.js', 'js/dlt-app.js'].forEach((f) => {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), env.sandbox, { filename: f });
   });
   return env;
@@ -252,14 +252,14 @@ test('插件中心：运行时停用/启用、依赖拦截与全部启用', () =
   const storage = {};
   const env = bootPage({ storage });
   const panel = env.getEl('pluginRegistry');
-  assert.match(text(panel), /8 \/ 8 个运行中/);
+  assert.match(text(panel), /9 \/ 9 个运行中/);
   const clickAttr = (attrs) => panel.fire('click', {
     target: { closest: () => ({ getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null) }) }
   });
 
   // 停用一个无依赖的叶插件
   clickAttr({ 'data-plugin-toggle': 'history-records' });
-  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /8 \/ 9 个运行中/);
   assert.match(text(panel), /已停用/);
   assert.equal(env.getEl('records').classList.contains('plugin-disabled'), true);
   assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), ['history-records']);
@@ -267,13 +267,13 @@ test('插件中心：运行时停用/启用、依赖拦截与全部启用', () =
 
   // 依赖拦截：frequency-analysis 被 experiment-lab / pick-lab-tool 依赖，不能直接停用
   clickAttr({ 'data-plugin-toggle': 'frequency-analysis' });
-  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /8 \/ 9 个运行中/);
   assert.match(env.getEl('toast').className, /err/);
   assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), false);
 
   // 一键恢复全部插件
   clickAttr({ 'data-plugin-reset': '1' });
-  assert.match(text(panel), /8 \/ 8 个运行中/);
+  assert.match(text(panel), /9 \/ 9 个运行中/);
   assert.equal(env.getEl('records').classList.contains('plugin-disabled'), false);
   assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), []);
   assert.match(text(env.getEl('recordTable')), /开奖日期/);
@@ -283,13 +283,13 @@ test('插件中心：上次停用的插件刷新后保持停用占位，可再�
   const storage = { dlt_plugins_v1: JSON.stringify(['history-records']) };
   const env = bootPage({ storage });
   const panel = env.getEl('pluginRegistry');
-  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /8 \/ 9 个运行中/);
   assert.equal(env.getEl('records').classList.contains('plugin-disabled'), true);
 
   panel.fire('click', {
     target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-toggle' ? 'history-records' : null) }) }
   });
-  assert.match(text(panel), /8 \/ 8 个运行中/);
+  assert.match(text(panel), /9 \/ 9 个运行中/);
   assert.equal(env.getEl('records').classList.contains('plugin-disabled'), false);
   assert.match(text(env.getEl('recordTable')), /开奖日期/);
   assert.deepEqual(JSON.parse(storage['dlt_plugins_v1']), []);
@@ -320,7 +320,7 @@ test('插件中心：按状态筛选，停用后计数与卡片状态同步', ()
   const panel = env.getEl('pluginRegistry');
   panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-toggle' ? 'history-records' : null) }) } });
   assert.match(text(panel), /已停用<span class="wb-plugin-chip-n">1<\/span>/);
-  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /8 \/ 9 个运行中/);
 
   // 已停用筛选：只显示 history-records
   panel.fire('click', { target: { closest: () => ({ getAttribute: (n) => (n === 'data-plugin-filter' ? 'disabled' : null) }) } });
@@ -351,14 +351,14 @@ test('插件中心：启用依赖未满足的插件会自动先启用前置依�
   // 先停用两个依赖者，再停用 frequency-analysis
   clickToggle('experiment-lab');
   clickToggle('pick-lab-tool');
-  assert.match(text(panel), /6 \/ 8 个运行中/);
+  assert.match(text(panel), /7 \/ 9 个运行中/);
   clickToggle('frequency-analysis');
-  assert.match(text(panel), /5 \/ 8 个运行中/);
+  assert.match(text(panel), /6 \/ 9 个运行中/);
   assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), true);
 
   // 直接点启用 experiment-lab：宿主按依赖链自动启用 frequency-analysis
   clickToggle('experiment-lab');
-  assert.match(text(panel), /7 \/ 8 个运行中/);
+  assert.match(text(panel), /8 \/ 9 个运行中/);
   assert.match(cardOf('experiment-lab'), /wb-switch is-on/);
   assert.match(cardOf('frequency-analysis'), /wb-switch is-on/);
   assert.equal(env.getEl('freq').classList.contains('plugin-disabled'), false);

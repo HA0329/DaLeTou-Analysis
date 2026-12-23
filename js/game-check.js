@@ -57,6 +57,31 @@
       return { stat: stat, mF: mF, mB: mB, hitF: hitF, hitB: hitB, totalCombos: totalCombos, covered: covered };
     }
 
+    // 纯函数：未中奖时「差一点」——还差几个号码才能摸到最低奖级（枚举 f≥mF, b≥mB 取最小 need）
+    // flag 同 countByLevel（大乐透 8 亿升级档 / 双色球福运奖）；已中奖、已超上限或无可能时返回 null
+    function nearestMiss(mF, mB, flag) {
+      if (mF > FRONT_PICK || mB > BACK_PICK) return null;
+      var best = 99, opts = [], f, b;
+      for (f = mF; f <= FRONT_PICK; f++) {
+        for (b = mB; b <= BACK_PICK; b++) {
+          var need = (f - mF) + (b - mB);
+          if (!need) continue;
+          var lv = prizeLevel(f, b);
+          if (FUYUN && flag && (f + '+' + b) === FUYUN.cond) lv = FUYUN.level;
+          if (!lv) continue;
+          if (need < best) { best = need; opts = []; }
+          if (need === best) {
+            opts.push({
+              addF: f - mF, addB: b - mB, f: f, b: b, level: lv,
+              name: levelName(lv), cond: levelCond(lv),
+              fixed: lv <= 2 ? 0 : Shared.prizeFixedMoney(lv, flag)
+            });
+          }
+        }
+      }
+      return best === 99 ? null : { need: best, options: opts };
+    }
+
     function loadStore(key, fallback) {
       try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; }
       catch (e) { return fallback; }
@@ -128,6 +153,17 @@
         var keys = Object.keys(stat).map(Number).sort(function (a, b2) { return a - b2; });
         if (!keys.length) {
           html += '<p class="ck-miss"><b>很遗憾，未中奖。</b>共 ' + numFmt(totalCombos) + ' 注，投入 ' + numFmt(cost) + ' 元。</p>';
+          // 「差一点」：还差几个号能摸到最低奖级（按同一 flag 判定，升级档 / 福运奖同步）
+          var flag = GAME.newRuleDate ? (upgraded && isNewRule) : fuyun;
+          var nm = nearestMiss(mF, mB, flag);
+          if (nm) {
+            var optText = nm.options.map(function (o) {
+              var add = o.addF && o.addB ? ('再中 ' + o.addF + ' 个' + FRONT_LABEL + ' + ' + o.addB + ' 个' + BACK_LABEL)
+                : o.addF ? ('再中 ' + o.addF + ' 个' + FRONT_LABEL) : ('再中 ' + o.addB + ' 个' + BACK_LABEL);
+              return add + ' → 命中 ' + o.f + '+' + o.b + ' ' + o.name + (o.fixed ? '（' + numFmt(o.fixed) + ' 元）' : '（浮动奖金）');
+            });
+            html += '<p class="ck-near"><b>💡 差一点：</b>只差 ' + nm.need + ' 个号——' + optText.join('；或 ') + '。</p>';
+          }
         } else {
           // 包一层 .table-wrap：大复式会命中多个奖级、列宽叠加，窄屏下需要横向滚动，避免把整个面板撑宽。
           html += '<div class="table-wrap"><table class="rules-table"><thead><tr><th>奖级</th><th>中奖条件</th><th>注数</th><th>单注奖金</th><th>小计</th></tr></thead><tbody>';
@@ -255,7 +291,7 @@
     return {
       init: init, run: doCheck, fillTerm: fillTerm,
       // 供单元测试使用（纯计算，无 DOM 依赖）
-      countByLevel: countByLevel, levelName: levelName,
+      countByLevel: countByLevel, nearestMiss: nearestMiss, levelName: levelName,
       RULES: RULES
     };
   }

@@ -34,6 +34,7 @@
       var CACHE_KEY = KEYS.cache, RANGE_KEY = KEYS.range, THEME_KEY = KEYS.theme, COLLAPSE_KEY = KEYS.collapse;
       var PAGE_SIZE = 100;
       var BZ = cfg.backzoneIds || null;
+      var DRAWS_PER_YEAR = GAME.draw.weekdays.length * 52;   // 3 期 / 周 × 52 周 = 156 期 / 年
 
       if (!window[D.rowsVar] || !window[D.rowsVar].length) {
         document.body.insertAdjacentHTML('afterbegin',
@@ -50,6 +51,11 @@
   var INITIAL_RAW = window[D.rowsVar];
   var S = null;        // 当前统计范围下的统计量
   var SAll = null;     // 全量统计量（用于记录表 / 总量卡片）
+  var rangeRows = null; // 当前统计范围对应的数据切片（新→旧），频率提示等直接消费
+  var labTab = 'sim';        // 随机性实验室当前页签：sim 长期模拟 / audit 数据体检
+  var labSimPeriods = 1560;  // 长期模拟的连买期数（默认 10 年）
+  var expMonthly = 20;       // 规则页期望账：每月预算（元）
+  var expYears = 10;         // 规则页期望账：坚持年数
   var btnBusy = false;
   // 自动检查已抓到的数据：点击提示时直接应用，避免二次请求导致「点了没反应」
   var pendingUpdate = null;
@@ -513,6 +519,23 @@
     toast('已恢复 ' + D.name + ' 内置数据（' + INITIAL_RAW.length + ' 期，可在联网时点「在线更新」获取最新）', true);
   }
 
+  // 统计范围三种形态：0 = 全部历史；数字 = 近 N 期；字符串 'after:YYYY-MM-DD' = 该日期之后（剔除早期异常数据）
+  function isAfterRange(r) { return typeof r === 'string' && r.indexOf('after:') === 0; }
+  function sliceByRange(rows, range) {
+    if (isAfterRange(range)) {
+      var cut = range.slice(6), end = rows.length;
+      for (var i = 0; i < rows.length; i++) { if (String(rows[i][1]) <= cut) { end = i; break; } }
+      return end > 0 ? rows.slice(0, end) : rows;
+    }
+    var r = +range || 0;
+    return (r && r < rows.length) ? rows.slice(0, r) : rows;
+  }
+  function rangeLabel(range, withN) {
+    if (isAfterRange(range)) return range.slice(6) + ' 之后' + (withN ? ' ' + S.n + ' 期' : '');
+    if (+range) return '近 ' + (withN ? S.n : (+range)) + ' 期';
+    return withN ? '全部 ' + S.n + ' 期' : '全部历史';
+  }
+
   function updateChip() {
     var m = state.meta, rows = state.rows;
     var srcName = m.source === 'online' ? (m.sourceName || '官网实时') :
@@ -527,8 +550,17 @@
     chip.className = 'data-chip ' + (m.source === 'cache' ? 'cache' : (m.source === 'online' || m.source === 'repo' || m.source === 'remote') ? 'online' : '');
     chip.title = '数据来源：' + srcName + '；最新一期：第 ' + rows[0][0] + ' 期（' + rows[0][1] + '）' +
       (m.fetchedAt ? '；更新时间：' + fmtTime(m.fetchedAt) : '') +
-      (state.range ? '；当前统计范围：近 ' + state.range + ' 期' : '；当前统计范围：全部历史') +
+      '；当前统计范围：' + rangeLabel(state.range, true) +
       '。点击查看数据诊所';
+  }
+
+  // 页脚数据指纹：当前数据集全部期次的 SHA-256 前 16 位（与统计范围无关；数据一改指纹即变）
+  function updateFingerprint() {
+    var el = $('dataFingerprint');
+    if (!el || !state.rows || !state.rows.length) return;
+    var fp = Shared.sha256Hex(JSON.stringify(state.rows)).slice(0, 16);
+    el.textContent = '数据指纹 SHA-256 ' + fp;
+    el.title = '当前数据集全部 ' + state.rows.length + ' 期（第 ' + state.rows[state.rows.length - 1][0] + '–' + state.rows[0][0] + ' 期）的 SHA-256 前 16 位（完整值 ' + fp + '…）：任何一期被增删改，指纹都会变化，可用来核对两份数据是否一致。';
   }
 
   // 按钮提示随环境变化：让用户清楚「在线更新」实际会访问哪个数据源
@@ -546,8 +578,8 @@
 
   // ---------- 数据 / 统计范围 ----------
   function rebuildStats() {
-    var r = state.range;
-    S = (r && r < state.rows.length) ? Core.computeAll(state.rows.slice(0, r)) : SAll;
+    rangeRows = sliceByRange(state.rows, state.range);
+    S = (rangeRows.length < state.rows.length) ? Core.computeAll(rangeRows) : SAll;
     // 选中号码若超出后区范围（不会发生）或数据变化后仍有效则保留
     if (!selNum) selNum = { zone: 'f', num: S.frontFreqList[0].num };
   }
@@ -559,6 +591,7 @@
     window[GAME.globals.currentRows] = rows;
     SAll = Core.computeAll(rows);
     rebuildStats();
+    updateFingerprint();
   }
 
   function setData(rows, meta) {
@@ -568,7 +601,7 @@
   }
 
   function setRange(v) {
-    state.range = +v || 0;
+    state.range = isAfterRange(v) ? String(v) : (+v || 0);
     store(RANGE_KEY, state.range);
     rebuildStats();
     renderAll();
@@ -613,6 +646,8 @@
         renderPrize: function () { buildCombos(); buildPrize(); },
         renderPrediction: function () { buildPrediction(); },
         bindPrediction: function () { return bindPredictionEvents(); },
+        renderRandomnessLab: function () { buildRandomnessLab(); },
+        bindRandomnessLab: function () { return bindRandomnessLabEvents(); },
         renderRecords: function () { renderRecords(); },
         bindRecords: function () { return bindRecordsEvents(); },
         setupPick: function () { initPickLab(); },
@@ -646,7 +681,8 @@
     'experiment-lab': { g: '🧪', tone: 'green' },
     'history-records': { g: '🗂️', tone: 'slate' },
     'pick-lab-tool': { g: '🎯', tone: 'red' },
-    'number-check': { g: '🔍', tone: 'blue' }
+    'number-check': { g: '🔍', tone: 'blue' },
+    'randomness-lab': { g: '🎲', tone: 'green' }
   };
   var PLUGIN_CATS = { analysis: '分析', 'data-source': '数据源', experiment: '实验', visualization: '可视化', tool: '工具' };
   var PLUGIN_STATES = { active: '运行中', disabled: '已停用', error: '异常', registered: '已登记' };
@@ -868,7 +904,7 @@
 
     var cards = [
       { k: '数据总期数', v: state.rows.length + ' 期', s: '第 ' + state.rows[state.rows.length - 1][0] + ' 期 至 第 ' + state.rows[0][0] + ' 期' },
-      { k: '统计范围', v: state.range ? '近 ' + S.n + ' 期' : '全部 ' + S.n + ' 期', s: '第 ' + first[0] + ' 期（' + first[1] + '）~ 第 ' + last[0] + ' 期（' + last[1] + '）' },
+      { k: '统计范围', v: rangeLabel(state.range, true), s: '第 ' + first[0] + ' 期（' + first[1] + '）~ 第 ' + last[0] + ' 期（' + last[1] + '）' },
       { k: '时间跨度', v: first[1].slice(0, 4) + ' ~ ' + last[1].slice(0, 4), s: '约 ' + years + ' 年' },
       { k: FL + '平均和值', v: S.sumStats.avg, s: '区间 ' + S.sumStats.min + ' ~ ' + S.sumStats.max + '，中位数 ' + S.sumStats.median + '，标准差 ' + S.sumStats.std },
       { k: FL + '平均跨度', v: S.spanStats.avg, s: '区间 ' + S.spanStats.min + ' ~ ' + S.spanStats.max + '，中位数 ' + S.spanStats.median },
@@ -1181,6 +1217,7 @@
 
   // ---------- 图表绘制 ----------
   function buildFreq() {
+    renderFreqEarlyNote();
     var hotFrontSet = {};
     S.frontFreqList.slice(0, 3).forEach(function (x) { hotFrontSet[x.num] = true; });
     var fl = [], fv = [], i;
@@ -1580,7 +1617,7 @@
     function stat(k, v) { return '<div class="md-stat"><span>' + k + '</span><b>' + v + '</b></div>'; }
     el.innerHTML =
       '<div class="md-head">' + ball(num, zone) + (cfg.matrixHeadNum ? ' <b>' + pad2(num) + '</b>' : '') + '<span class="md-zone">' + (zone === 'f' ? FL : BL) +
-      '（统计范围：' + (state.range ? '近 ' + S.n + ' 期' : '全部历史') + '）</span></div>' +
+      '（统计范围：' + rangeLabel(state.range, false) + '）</span></div>' +
       '<div class="md-grid">' +
       stat('出现次数', o.count + ' 次') +
       stat('出现频率', o.freq + '%') +
@@ -1853,7 +1890,7 @@
     var sc = Core.scoreFor(predMethod, st);
     predScores = { st: st, sc: sc };
     var m = Core.PRED_METHODS[predMethod];
-    $('predDesc').textContent = '当前方法：' + m.name + ' —— ' + m.desc + '（统计样本：' + (state.range ? '近 ' + S.n + ' 期' : '全部 ' + S.n + ' 期') + '）';
+    $('predDesc').textContent = '当前方法：' + m.name + ' —— ' + m.desc + '（统计样本：' + rangeLabel(state.range, true) + '）';
     $('predTitleF').textContent = FL + ' 01–' + FRONT_MAX + ' ' + m.name + '评分（悬停查看，红柱为 TOP6）';
     $('predTitleB').textContent = BL + ' 01–' + BACK_MAX + ' ' + m.name + '评分（悬停查看，蓝柱为 TOP3）';
     var fTop = Core.topN(sc.sF, FRONT_MAX, 6), bTop = Core.topN(sc.sB, BACK_MAX, 3);
@@ -2174,6 +2211,267 @@
     onScroll();
   }
 
+  // ---------- 随机性实验室（长期模拟 + 分段数据体检） ----------
+  function totalCombos() { return Shared.comb(FRONT_MAX, FRONT_PICK) * Shared.comb(BACK_MAX, BACK_PICK); }
+  function fmtInt(n) { return Number(Math.round(n)).toLocaleString('zh-CN'); }
+  function fmtSigned(n) { n = Math.round(n); return (n > 0 ? '+' : n < 0 ? '−' : '') + fmtInt(Math.abs(n)); }
+
+  // 前区出现次数 TOP k（只数号码，不做全套统计，用于热号错觉对照）
+  function topFrontCounts(rowsArr, k) {
+    var freq = {}, i, j;
+    for (i = 0; i < rowsArr.length; i++) {
+      var f = rowsArr[i][2];
+      for (j = 0; j < f.length; j++) freq[f[j]] = (freq[f[j]] || 0) + 1;
+    }
+    return Object.keys(freq).map(function (key) { return { num: +key, count: freq[key] }; })
+      .sort(function (a, b) { return b.count - a.count || a.num - b.num; }).slice(0, k);
+  }
+  function topListHtml(arr) {
+    return arr.map(function (x) { return '<span class="rlab-top-item">' + ball(x.num, 'f', true) + '<b>' + x.count + '</b> 次</span>'; }).join('') || '—';
+  }
+
+  // 频率面板的早期数据提示：当前统计范围里若有分布显著异常的区块，提醒热号 / 冷号排名可能被带偏
+  function renderFreqEarlyNote() {
+    var box = $('freqEarlyNote');
+    if (!box) return;
+    var blocks = Core.chunkAudit(rangeRows || state.rows, { size: 500 });
+    var bad = blocks.filter(function (b) { return b.flag === 'bad'; });
+    if (!bad.length) { box.hidden = true; box.innerHTML = ''; return; }
+    var audit = GAME.dataAudit;
+    var canSwitch = !!(audit && audit.startAfter && !(isAfterRange(state.range) && state.range.slice(6) === audit.startAfter));
+    var names = bad.map(function (b) { return b.from + '–' + b.to; }).join('、');
+    var years = bad[0].fromDate.slice(0, 4) + '–' + bad[bad.length - 1].toDate.slice(0, 4);
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="early-note-main">⚠️ <b>早期数据提醒：</b>当前统计范围包含 <b>' + bad.length + '</b> 个分布显著异常的早期区块（' + esc(names) + '，' + esc(years) + ' 年）——它们的 ' + FL +
+      '出现次数明显偏离随机模型（p&lt;0.001），下面的热号 / 冷号排名会被这批数据带偏。</div>' +
+      '<div class="early-note-actions">' +
+      (canSwitch ? '<button type="button" class="btn btn-primary btn-sm" id="freqUseClean">改用 ' + esc(audit.startAfter) + ' 之后的数据</button>' : '') +
+      '<button type="button" class="btn btn-ghost btn-sm" id="freqGoLab">查看数据体检 →</button>' +
+      '</div>';
+  }
+
+  // 把统计范围切到「剔除早期异常数据」档（'after:YYYY-MM-DD'），全站统计随之重算
+  function useCleanRange() {
+    var audit = GAME.dataAudit;
+    if (!audit || !audit.startAfter) return;
+    var val = 'after:' + audit.startAfter;
+    var sel = $('globalRange');
+    if (sel) sel.value = val;
+    setRange(val);
+    toast('已切换统计范围：' + audit.startAfter + ' 之后（剔除早期异常数据）', true);
+  }
+
+  function labPeriodText(p) {
+    return '连买 ' + fmtInt(p) + ' 期 ≈ ' + (p / DRAWS_PER_YEAR).toFixed(1) + ' 年（每期 1 注 ' + GAME.price + ' 元）';
+  }
+
+  function buildLabSim(periods) {
+    var sel = $('labPeriods');
+    var p = +periods || +labSimPeriods || 1560;
+    if (sel) sel.value = String(p);
+    labSimPeriods = p;
+    var intro = $('labSimIntro');
+    if (intro) intro.innerHTML = '每期只买 <b>1 注（' + GAME.price + ' 元）</b>、连续买 <b>' + p + ' 期</b>（约 ' + (p / DRAWS_PER_YEAR).toFixed(1) + ' 年），按' + GAME.name +
+      '当前规则的真实奖级与固定奖金额做精确概率模拟——把「坚持买到底会怎样」算成看得见的分布。';
+    var dist = Core.payoutDistribution({});
+    var mc = Core.monteCarlo({ periods: p, runs: 1000 });
+    var lb = $('labPeriodsLabel');
+    if (lb) lb.textContent = labPeriodText(p);
+
+    var low = null, lowP = 0;
+    dist.outcomes.forEach(function (o) { if (o.pay > 0 && (low == null || o.pay < low)) { low = o.pay; lowP = o.p; } });
+    var payRate = mc.meanPay / mc.cost;
+    function tile(k, v, s, cls) {
+      return '<div class="rlab-stat' + (cls ? ' ' + cls : '') + '"><span class="k">' + k + '</span><b>' + v + '</b><span class="s">' + s + '</span></div>';
+    }
+    $('labSimStats').innerHTML =
+      tile('总投入', fmtNum(mc.cost) + ' 元', p + ' 期 × ' + GAME.price + ' 元') +
+      tile('平均拿回（只算固定奖）', fmtNum(Math.round(mc.meanPay)) + ' 元', '返奖率约 ' + pct(payRate, 1) + '（固定奖部分）') +
+      tile('中位净收益', fmtSigned(mc.medianNet) + ' 元', '90% 的模拟落在 ' + fmtSigned(mc.p5) + ' ~ ' + fmtSigned(mc.p95) + ' 元', 'neg') +
+      tile('回本概率（净收益 ≥ 0）', pct(mc.pProfit, 1), '单期至少中 1 注固定奖 ' + pct(mc.pAnyFixed, 2) + '（约每 ' + Math.round(1 / mc.pAnyFixed) + ' 期一次）', mc.pProfit >= 0.5 ? 'pos' : 'neg');
+
+    var hist = mc.hist, labels = [], values = [], colors = [], i;
+    for (i = 0; i < hist.bins; i++) {
+      var left = hist.lo + (hist.hi - hist.lo) * i / hist.bins, right = hist.lo + (hist.hi - hist.lo) * (i + 1) / hist.bins;
+      var mid = (left + right) / 2;
+      labels.push(mid < 0 ? ('−' + Math.round(-mid)) : ('+' + Math.round(mid)));
+      values.push(hist.counts[i]);
+      colors.push(mid < 0 ? '#e25b5b' : '#2f9e6e');
+    }
+    var runs = mc.runs;
+    Charts.register($('labHist'), function () {
+      Charts.bar($('labHist'), {
+        labels: labels, values: values, colors: colors,
+        tipFmt: function (v, idx) { return v + ' 次（' + (v / runs * 100).toFixed(1) + '%）· 净收益约 ' + labels[idx] + ' 元'; },
+        xFmt: function (l) { return '净收益 ' + l + ' 元'; }
+      });
+    });
+    $('labHistTitle').textContent = '连买 ' + p + ' 期后的净收益分布（' + runs + ' 次独立模拟，纵轴为次数；红 = 亏损，绿 = 回本）';
+    var oneInFloat = mc.pFloat > 0 ? Math.round(1 / mc.pFloat) : 0;
+    $('labSimNote').innerHTML = '📌 说明：单注固定奖分布按当前规则精确枚举（每期至少中 1 注固定奖的概率 ' + pct(mc.pAnyFixed, 2) + '，其中 ' +
+      (low ? pct(lowP / mc.pAnyFixed, 1) + ' 是 ' + low + ' 元末等奖' : '绝大多数是小奖') + '；单期固定奖期望仅 ' + dist.expectedFixed.toFixed(2) + ' 元，为投入的 ' + pct(dist.expectedFixed / GAME.price, 1) + '）。' +
+      '一、二等奖属浮动奖（合计概率约 1/' + (oneInFloat ? fmtInt(oneInFloat) : '—') + '，一等奖约 1/' + fmtInt(totalCombos()) + '），未计入上述分布，所以这里是偏保守的下限；也未计入升级档、福运奖等临时特别规定。' +
+      '即使把浮动奖算进来，长期期望返奖率仍明显低于 100%，坚持下去的期望仍是亏损。';
+  }
+
+  function buildLabAudit() {
+    var sumEl = $('labAuditSummary'), tbl = $('labAuditTable'), illEl = $('labHotIllusion');
+    if (!sumEl || !tbl) return;
+    var rows = state.rows;
+    var blocks = Core.chunkAudit(rows, { size: 500 });
+    var bad = blocks.filter(function (b) { return b.flag === 'bad'; });
+    var warn = blocks.filter(function (b) { return b.flag === 'warn'; });
+    var startAfter = GAME.dataAudit && GAME.dataAudit.startAfter ? GAME.dataAudit.startAfter : null;
+    var badNames = bad.map(function (b) { return b.from + '–' + b.to; }).join('、');
+    var cleanN = startAfter ? rows.filter(function (r) { return String(r[1]) > startAfter; }).length : 0;
+
+    var verdict;
+    if (bad.length) {
+      verdict = '<div class="stat-test-item rlab-verdict bad"><div class="k">体检结论</div><div class="v">⚠️ ' + bad.length + ' 个区块显著异常</div>' +
+        '<div class="s">最早的 ' + bad.length + ' 个区块（' + esc(badNames) + '）' + FL + '出现次数显著偏离随机模型（p&lt;0.001），其余 ' + (blocks.length - bad.length - warn.length) +
+        ' 个区块正常' + (warn.length ? '，另有 ' + warn.length + ' 个区块 p&lt;0.05' : '') +
+        '。这种「整段整体偏高 / 偏低」更像早期数据录入或来源问题，而不是彩票本身有偏；做频率 / 冷热分析前建议剔除早期。</div></div>';
+    } else {
+      verdict = '<div class="stat-test-item rlab-verdict ok"><div class="k">体检结论</div><div class="v">✅ 未发现显著异常</div>' +
+        '<div class="s">' + blocks.length + ' 个区块的 ' + FL + '分布与均匀随机模型一致（p 均 ≥0.001）' +
+        (warn.length ? '；' + warn.length + ' 个区块 p&lt;0.05，在 ' + (blocks.length * 2) + ' 次检验里出现一两个属正常波动' : '') + '。</div></div>';
+    }
+    sumEl.innerHTML = '<div class="stat-test-box"><h3>分段卡方体检（每 500 期一块，从旧到新）</h3><div class="stat-test-grid">' +
+      '<div class="stat-test-item"><div class="k">检查区块</div><div class="v">' + blocks.length + ' 块</div><div class="s">覆盖第 ' + esc(blocks[0].from) + ' 期（' + esc(blocks[0].fromDate) + '）至第 ' + esc(blocks[blocks.length - 1].to) + ' 期（' + esc(blocks[blocks.length - 1].toDate) + '），共 ' + rows.length + ' 期</div></div>' +
+      '<div class="stat-test-item"><div class="k">显著异常（p&lt;0.001）</div><div class="v">' + bad.length + ' 块</div><div class="s">' + (bad.length ? esc(badNames) : '无') + '</div></div>' +
+      verdict + '</div>' +
+      (bad.length && startAfter ? (isAfterRange(state.range) && state.range.slice(6) === startAfter
+        ? '<div class="rlab-actions"><span class="dim-color">当前统计范围已是 ' + esc(startAfter) + ' 之后（剔除早期异常数据），共 ' + cleanN + ' 期。</span></div>'
+        : '<div class="rlab-actions"><button type="button" class="btn btn-primary btn-sm" id="labUseClean">把统计范围切到 ' + esc(startAfter) + ' 之后（' + cleanN + ' 期）</button><span class="dim-color">切换后全站频率、遗漏、预测等都会按剔除早期后的数据重算</span></div>') : '') +
+      '</div>';
+
+    var html = '<thead><tr><th>区块（期号）</th><th>年份</th><th>期数</th><th>' + FL + ' χ²</th><th>' + FL + ' p</th><th>' + BL + ' χ²</th><th>' + BL + ' p</th><th>判定</th></tr></thead><tbody>';
+    blocks.forEach(function (b) {
+      var badge = b.flag === 'bad' ? '<span class="badge cold">显著异常</span>' : b.flag === 'warn' ? '<span class="badge warn">p&lt;0.05</span>' : '<span class="badge good">正常</span>';
+      var y1 = b.fromDate.slice(0, 4), y2 = b.toDate.slice(0, 4);
+      html += '<tr' + (b.flag === 'bad' ? ' class="rlab-row-bad"' : '') + '><td>' + esc(b.from) + '–' + esc(b.to) + '</td><td>' + esc(y1) + (y1 !== y2 ? '–' + esc(y2) : '') + '</td><td>' + b.n + '</td>' +
+        '<td>' + b.front.statistic + '</td><td>' + esc(pValueText(b.front.pValue)) + '</td>' +
+        '<td>' + b.back.statistic + '</td><td>' + esc(pValueText(b.back.pValue)) + '</td><td>' + badge + '</td></tr>';
+    });
+    tbl.innerHTML = html + '</tbody>';
+
+    if (illEl) {
+      var allTop = topFrontCounts(rows, 5);
+      if (bad.length && startAfter) {
+        var clean = rows.filter(function (r) { return String(r[1]) > startAfter; });
+        var cleanTop = topFrontCounts(clean, 5);
+        var cf = {}, i;
+        for (i = 0; i < clean.length; i++) clean[i][2].forEach(function (n) { cf[n] = (cf[n] || 0) + 1; });
+        var arr = [];
+        for (i = 1; i <= FRONT_MAX; i++) arr[i] = cf[i] || 0;
+        var ut = Core.uniformityTest(arr, clean.length, FRONT_PICK, FRONT_MAX);
+        illEl.innerHTML = '<h3>🔍 热号错觉：全历史热号是怎么被早期数据带偏的</h3>' +
+          '<div class="rlab-vs">' +
+          '<div class="rlab-vs-col"><div class="k">全部历史 ' + rows.length + ' 期 · ' + FL + '热号 TOP5</div><div class="rlab-top-list">' + topListHtml(allTop) + '</div></div>' +
+          '<div class="rlab-vs-arrow">→</div>' +
+          '<div class="rlab-vs-col clean"><div class="k">只看 ' + esc(startAfter) + ' 之后（' + clean.length + ' 期）· ' + FL + '热号 TOP5</div><div class="rlab-top-list">' + topListHtml(cleanTop) + '</div></div>' +
+          '</div>' +
+          '<p class="rules-note">剔除早期后 ' + FL + '均匀性检验 χ²=' + ut.statistic + '，df=' + ut.df + '，p=' + esc(pValueText(ut.pValue)) + '（与均匀随机一致）。全历史榜单里的 ' +
+          pad2(allTop[0].num) + '、' + pad2(allTop[1].num) + ' 等「大热号」主要是 2007–2013 那两段异常数据贡献的；只看正常数据，冷热差距远没有全历史看起来那么大——照全历史热号选号没有依据。</p>';
+      } else {
+        var recent = rows.slice(0, 1000);
+        var recentTop = topFrontCounts(recent, 5);
+        illEl.innerHTML = '<h3>🔍 热号错觉：换个窗口，热号榜就换人</h3>' +
+          '<div class="rlab-vs">' +
+          '<div class="rlab-vs-col"><div class="k">全部历史 ' + rows.length + ' 期 · ' + FL + '热号 TOP5</div><div class="rlab-top-list">' + topListHtml(allTop) + '</div></div>' +
+          '<div class="rlab-vs-arrow">→</div>' +
+          '<div class="rlab-vs-col clean"><div class="k">近 ' + recent.length + ' 期 · ' + FL + '热号 TOP5</div><div class="rlab-top-list">' + topListHtml(recentTop) + '</div></div>' +
+          '</div>' +
+          '<p class="rules-note">同一份数据换个统计窗口，热号榜就换了一批号码；各区块的卡方检验也都与均匀随机一致——「热号」只是样本噪声，不代表下一期更容易开出。</p>';
+      }
+    }
+  }
+
+  function switchLabTab(tab) {
+    labTab = tab === 'audit' ? 'audit' : 'sim';
+    var isAudit = labTab === 'audit';
+    var sim = $('labSim'), aud = $('labAudit');
+    if (sim) sim.hidden = isAudit;
+    if (aud) aud.hidden = !isAudit;
+    var ts = $('labTabSim'), ta = $('labTabAudit');
+    if (ts) { ts.classList.toggle('active', !isAudit); ts.setAttribute('aria-selected', isAudit ? 'false' : 'true'); }
+    if (ta) { ta.classList.toggle('active', isAudit); ta.setAttribute('aria-selected', isAudit ? 'true' : 'false'); }
+  }
+
+  function buildRandomnessLab() {
+    if (!$('labSim')) return;
+    buildLabSim(labSimPeriods);
+    buildLabAudit();
+    switchLabTab(labTab);
+  }
+
+  // 跳到随机性实验室并切到指定页签（跨面板联动：频率提示、数据诊所都用它）
+  function jumpToLab(tab) {
+    switchLabTab(tab || 'sim');
+    var sec = $('randomlab');
+    if (sec && sec.getBoundingClientRect) {
+      var margin = 0;
+      try { margin = parseFloat(getComputedStyle(sec).scrollMarginTop) || 0; } catch (e) { margin = 0; }
+      window.scrollTo({ top: Math.max(0, sec.getBoundingClientRect().top + (window.scrollY || 0) - margin), behavior: 'smooth' });
+    }
+    if (root.history && history.replaceState) history.replaceState(null, '', '#randomlab');
+  }
+
+  function bindRandomnessLabEvents() {
+    var tabSim = $('labTabSim'), tabAudit = $('labTabAudit');
+    if (tabSim) tabSim.addEventListener('click', function () { switchLabTab('sim'); });
+    if (tabAudit) tabAudit.addEventListener('click', function () { switchLabTab('audit'); });
+    var slider = $('labPeriods');
+    if (slider) {
+      slider.addEventListener('input', function () { var lb = $('labPeriodsLabel'); if (lb) lb.textContent = labPeriodText(+slider.value || 1560); });
+      slider.addEventListener('change', function () { buildLabSim(+slider.value || 1560); });
+    }
+    [['labQuick1', 156], ['labQuick3', 468], ['labQuick10', 1560]].forEach(function (pair) {
+      var b = $(pair[0]);
+      if (b) b.addEventListener('click', function () { buildLabSim(pair[1]); });
+    });
+    var sec = $('randomlab');
+    if (sec) sec.addEventListener('click', function (ev) {
+      var id = ev.target && ev.target.id;
+      if (id === 'labUseClean' && GAME.dataAudit && GAME.dataAudit.startAfter) useCleanRange();
+    });
+  }
+
+  // ---------- 规则页「期望账」：把概率算成钱和时间 ----------
+  function buildRulesExpect() {
+    var box = $('rulesExpect');
+    if (!box) return;
+    var combos = totalCombos();
+    var fullCost = combos * GAME.price;
+    var pHead = 1 / combos;
+    var years50 = Math.LN2 / pHead / DRAWS_PER_YEAR;
+    var tosses = Math.round(Math.log(combos) / Math.LN2);
+    var ps = (SAll && SAll.prizeStats) || {};
+    var rate = (ps.overallRate != null && ps.overallRate > 0) ? ps.overallRate : null;
+    var rateN = ps.payout ? ps.payout.length : 0;
+    if (rate == null) rate = Core.payoutDistribution({}).expectedFixed / GAME.price;
+    var cost = expMonthly * 12 * expYears;
+    var tickets = Math.round(cost / GAME.price);
+    var expBack = cost * rate;
+    function tile(k, v, s, cls) {
+      return '<div class="expect-tile' + (cls ? ' ' + cls : '') + '"><span class="k">' + k + '</span><b>' + v + '</b><span class="s">' + s + '</span></div>';
+    }
+    var note = $('expNote');
+    if (note) note.textContent = rateN ? ('期望按全部历史 ' + fmtInt(rateN) + ' 期的加权返奖率 ' + pct(rate, 1) + ' 折算；实际结果波动极大') : '';
+    box.innerHTML =
+      '<div class="expect-grid">' +
+      tile('总投入', fmtNum(cost) + ' 元', '每月 ' + expMonthly + ' 元 × ' + expYears + ' 年 = ' + fmtNum(tickets) + ' 注（每注 ' + GAME.price + ' 元）') +
+      tile('期望拿回', '约 ' + fmtNum(Math.round(expBack)) + ' 元', '按历史加权返奖率 ' + pct(rate, 1) + ' 折算（含浮动奖）', 'pos') +
+      tile('期望净亏', '约 ' + fmtNum(Math.round(cost - expBack)) + ' 元', '每投入 100 元，长期平均拿回约 ' + (rate * 100).toFixed(1) + ' 元', 'neg') +
+      '</div>' +
+      '<ul class="expect-facts">' +
+      '<li><b>包圆全部组合要多少钱？</b>' + FL + ' C(' + FRONT_MAX + ',' + FRONT_PICK + ') × ' + BL + ' C(' + BACK_MAX + ',' + BACK_PICK + ') = <b>' + fmtNum(combos) + ' 注</b>，每注 ' + GAME.price + ' 元 → 一次性投入 <b>' + fmtNum(fullCost) + ' 元</b>（约 ' + (fullCost / 1e4).toFixed(1) + ' 万元）。就算全包，也只是保证中 1 注一等奖 + 一大批固定小奖，而一等奖单注封顶 1000 万，投入远大于回报——数学上必亏。</li>' +
+      '<li><b>头奖有多难？</b>单注中一等奖概率 = 1 / ' + fmtNum(combos) + ' ≈ 1 / ' + (combos / 1e4).toFixed(1) + ' 万，约等于<b>连续抛 ' + tosses + ' 次硬币全部正面</b>（1 / 2^' + tosses + ' ≈ 1 / ' + fmtNum(Math.pow(2, tosses)) + '）。每期只买 1 注，想有 50% 的概率中一次头奖，平均要连买约 ' + fmtNum(Math.round(Math.LN2 / pHead)) + ' 期 ≈ <b>' + fmtNum(Math.round(years50)) + ' 年</b>。</li>' +
+      '<li class="dim-color">返奖率 = 全部历史各期官方公告派奖总额 ÷ 当期销量（加权），含一、二等奖等浮动奖，会随奖池和派奖活动波动；以上只是概率与期望的数学事实，不构成任何投注建议。</li>' +
+      '</ul>';
+  }
+
   // ---------- 数据诊所 ----------
   // 模态框可访问性：记录触发元素、打开后聚焦弹窗内首个可聚焦控件、关闭时归还焦点
   var modalReturnFocus = null, modalActiveId = null;
@@ -2239,6 +2537,29 @@
         '<div class="dm-cell"><span>快照来源</span><b class="fs13">' + esc(source) + '</b></div>' +
       '</div>' +
       '<ul class="dm-issues">' + issueHtml + '</ul>';
+    appendUniformity(box);
+  }
+
+  // 数据诊所里的「历史均匀性」摘要 + 一键跳到随机性实验室的数据体检页签
+  function appendUniformity(box) {
+    if (!box) return;
+    var blocks = Core.chunkAudit(state.rows, { size: 500 });
+    var bad = blocks.filter(function (b) { return b.flag === 'bad'; });
+    var warn = blocks.filter(function (b) { return b.flag === 'warn'; });
+    var detail;
+    if (bad.length) {
+      detail = '最早的 ' + bad.length + ' 个区块（' + bad.map(function (b) { return b.from + '–' + b.to; }).join('、') +
+        '）' + FL + '分布显著偏离随机模型（p<0.001），其余 ' + (blocks.length - bad.length - warn.length) + ' 个区块正常；做频率 / 冷热分析前建议剔除早期。';
+    } else {
+      detail = '共 ' + blocks.length + ' 个 500 期区块，' + FL + '分布全部与均匀随机一致（p≥0.001）' +
+        (warn.length ? '；' + warn.length + ' 块 p<0.05，属多重比较下的正常波动' : '') + '。';
+    }
+    var html = '<div class="dm-uniformity">' +
+      '<div class="dm-uni-text"><b>历史均匀性</b> <span class="dm-uni-flag ' + (bad.length ? 'bad' : 'ok') + '">' +
+      (bad.length ? '发现 ' + bad.length + ' 个显著异常区块' : '未发现显著异常') + '</span>' +
+      '<div class="dm-uni-detail">' + esc(detail) + '</div></div>' +
+      '<button type="button" class="btn btn-ghost" id="dmGoLab">查看数据体检 →</button></div>';
+    box.innerHTML += html;
   }
 
   // 在线比对：联网取近期期号序列与本地快照核对；在线源不可用时退回本地规则判断
@@ -2335,7 +2656,7 @@
         winRate: bt.winRate, baseline: lastBacktest.baseline.winRate, avgPrize: bt.avgPrize
       } : null,
       total: SAll.n,
-      range: state.range ? ('近 ' + S.n + ' 期') : ('全部 ' + S.n + ' 期'),
+      range: rangeLabel(state.range, true),
       generatedAt: Date.now()
     };
     var canvas = $('shareCanvas');
@@ -2366,6 +2687,11 @@
         if (ev.shiftKey && (active === first || active === open)) { ev.preventDefault(); focusSilently(last); }
         else if (!ev.shiftKey && active === last) { ev.preventDefault(); focusSilently(first); }
       }
+    });
+    // 数据诊所 →「查看数据体检」：关弹窗并跳到随机性实验室的体检页签
+    var dmQ = $('dmQuality');
+    if (dmQ) dmQ.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.id === 'dmGoLab') { closeModal('dataModal'); jumpToLab('audit'); }
     });
     ['btnDataHealth', 'dataChip'].forEach(function (id) {
       var el = $(id);
@@ -2402,6 +2728,7 @@
     buildPrize();
     buildPrediction();
     renderRecords();
+    buildRandomnessLab();
   }
 
   function renderAll() {
@@ -2410,6 +2737,7 @@
     } else if (!pluginHost) {
       legacyRenderAll();
     }
+    buildRulesExpect();
     renderTrendDetail();
     Charts.redrawAll();
     markScrollableTables();
@@ -2451,6 +2779,13 @@
   }
 
   function bindFrequencyEvents() {
+    // 早期数据提示条：一键切到剔除早期档 / 跳到数据体检
+    var early = $('freqEarlyNote');
+    if (early) early.addEventListener('click', function (ev) {
+      var id = ev.target && ev.target.id;
+      if (id === 'freqUseClean') useCleanRange();
+      else if (id === 'freqGoLab') jumpToLab('audit');
+    });
     // 遗漏表排序
     ['omitFrontTable', 'omitBackTable'].forEach(function (id) {
       $(id).addEventListener('click', function (ev) {
@@ -2547,6 +2882,9 @@
       applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
     $('globalRange').addEventListener('change', function (ev) { setRange(ev.target.value); });
+    // 规则页「期望账」：改预算 / 年数即时重算
+    if ($('expMonthly')) $('expMonthly').addEventListener('change', function (ev) { expMonthly = +ev.target.value || 20; buildRulesExpect(); });
+    if ($('expYears')) $('expYears').addEventListener('change', function (ev) { expYears = +ev.target.value || 10; buildRulesExpect(); });
 
     // 快捷键：/ 聚焦搜索；Esc 关闭 toast
     document.addEventListener('keydown', function (ev) {
@@ -2694,7 +3032,8 @@
     initModals();
     initScrollProgress();
 
-    state.range = +recall(RANGE_KEY, 0) || 0;
+    var savedRange = recall(RANGE_KEY, 0);
+    state.range = isAfterRange(savedRange) ? String(savedRange) : (+savedRange || 0);
     $('globalRange').value = String(state.range);
 
     var initial = pickInitialRows();

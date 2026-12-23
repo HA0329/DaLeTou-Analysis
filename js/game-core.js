@@ -65,13 +65,14 @@
       var half = z * Math.sqrt(Math.max(0, p * (1 - p) / n + zz / (4 * n * n))) / denom;
       return { lo: Math.min(1, Math.max(0, center - half)), hi: Math.min(1, Math.max(0, center + half)), center: center };
     }
+    // 对数伽马函数（Lanczos 近似，Numerical Recipes 系数）——必须与 gammaincc 的正则化配套
     function gammln(x) {
       var cof = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
-      var y = x, ser = 1;
-      for (var j = 1; j <= cof.length; j++) ser *= y + j;
-      var tmp = x + 5.5;
+      var y = x, tmp = x + 5.5;
       tmp -= (x + 0.5) * Math.log(tmp);
-      return -tmp + Math.log(ser);
+      var ser = 1.000000000190015;
+      for (var j = 0; j < cof.length; j++) { y += 1; ser += cof[j] / y; }
+      return -tmp + Math.log(2.5066282746310005 * ser / x);
     }
     function gammaincc(a, x) {
       if (x <= 0) return 1;
@@ -1105,6 +1106,120 @@
       };
     }
 
+    // ---------- 随机性实验室：分段体检 / 长期模拟 ----------
+    // 区块判定取前区 / 后区 p 值中更显著的一个：<0.001 异常(bad)，<0.05 需留意(warn)
+    function auditFlag(pf, pb) {
+      var p = Math.min(pf, pb);
+      return p < 0.001 ? 'bad' : (p < 0.05 ? 'warn' : 'ok');
+    }
+
+    // 分段均匀性体检：把历史按期号从新到旧切成每块 size 期，逐块做卡方均匀性检验（按从旧到新返回）
+    function chunkAudit(rows, opts) {
+      opts = opts || {};
+      var size = Math.max(30, Math.floor(opts.size || 500));
+      var blocks = [];
+      for (var end = rows.length; end > 0; end -= size) {
+        var block = rows.slice(Math.max(0, end - size), end); // block[0] 较新，block[len-1] 较旧
+        var cf = {}, cb = {}, i, r, a, b;
+        for (i = 0; i < block.length; i++) {
+          r = block[i];
+          for (a = 0; a < r[2].length; a++) cf[r[2][a]] = (cf[r[2][a]] || 0) + 1;
+          for (b = 0; b < r[3].length; b++) cb[r[3][b]] = (cb[r[3][b]] || 0) + 1;
+        }
+        var ff = [], bb = [];
+        for (i = 1; i <= FRONT_MAX; i++) ff[i] = cf[i] || 0;
+        for (i = 1; i <= BACK_MAX; i++) bb[i] = cb[i] || 0;
+        var tf = uniformityTest(ff, block.length, FRONT_PICK, FRONT_MAX);
+        var tb = uniformityTest(bb, block.length, BACK_PICK, BACK_MAX);
+        blocks.push({
+          from: String(block[block.length - 1][0]), to: String(block[0][0]),
+          fromDate: block[block.length - 1][1], toDate: block[0][1],
+          n: block.length, front: tf, back: tb,
+          flag: auditFlag(tf.pValue, tb.pValue)
+        });
+      }
+      return blocks;
+    }
+
+    // 单注固定奖收益分布：枚举 (f, b) 的精确概率；一、二等奖为浮动奖，不计入固定奖分布（单列 pFloat）
+    function payoutDistribution(opts) {
+      opts = opts || {};
+      var upgraded = !!opts.upgraded, fuyun = !!(GAME.fuyun && opts.fuyun);
+      var pF = [], pB = [], i, j;
+      for (i = 0; i <= FRONT_PICK; i++) pF[i] = Shared.comb(FRONT_PICK, i) * Shared.comb(FRONT_MAX - FRONT_PICK, FRONT_PICK - i) / Shared.comb(FRONT_MAX, FRONT_PICK);
+      for (j = 0; j <= BACK_PICK; j++) pB[j] = Shared.comb(BACK_PICK, j) * Shared.comb(BACK_MAX - BACK_PICK, BACK_PICK - j) / Shared.comb(BACK_MAX, BACK_PICK);
+      var map = {}, pFloat = 0, pAnyFixed = 0;
+      for (i = 0; i <= FRONT_PICK; i++) {
+        for (j = 0; j <= BACK_PICK; j++) {
+          var p = pF[i] * pB[j];
+          if (!p) continue;
+          var lv = Shared.prizeLevelByHit(i, j);
+          if (GAME.fuyun && fuyun && (i + '+' + j) === GAME.fuyun.cond) lv = GAME.fuyun.level;
+          if (!lv || lv <= 2) {
+            if (lv) pFloat += p;
+            map[0] = (map[0] || 0) + p;
+            continue;
+          }
+          var fx = Shared.prizeFixedMoney(lv, upgraded);
+          map[fx] = (map[fx] || 0) + p;
+          pAnyFixed += p;
+        }
+      }
+      var outcomes = Object.keys(map).map(Number).sort(function (a, b) { return a - b; })
+        .map(function (pay) { return { pay: pay, p: map[pay] }; });
+      var expPay = 0;
+      outcomes.forEach(function (o) { expPay += o.pay * o.p; });
+      return { outcomes: outcomes, pFloat: pFloat, pAnyFixed: pAnyFixed, expectedFixed: expPay };
+    }
+
+    // 长期模拟：每期买 1 注（price 元），连买 periods 期、重复 runs 次，观察净收益分布。
+    // 只计固定奖（一、二等奖概率约千万分之一，对分布几乎无影响，单独以 pFloat / 说明文字交代）。
+    function monteCarlo(opts) {
+      opts = opts || {};
+      var periods = Math.max(1, Math.floor(opts.periods || 520));
+      var runs = Math.max(50, Math.floor(opts.runs || 1200));
+      var seed = opts.seed == null ? 20261224 : opts.seed;
+      var price = GAME.price;
+      var dist = payoutDistribution(opts);
+      var outs = dist.outcomes, cdf = [], acc = 0;
+      outs.forEach(function (o) { acc += o.p; cdf.push(acc); });
+      var rng = Shared.mulberry32(seed);
+      var nets = [], sumNet = 0, sumPay = 0, profit = 0, anyWin = 0, r, i;
+      for (r = 0; r < runs; r++) {
+        var paySum = 0;
+        for (i = 0; i < periods; i++) {
+          var u = rng(), lo = 0, hi = cdf.length - 1;
+          while (lo < hi) { var mid = (lo + hi) >> 1; if (cdf[mid] < u) lo = mid + 1; else hi = mid; }
+          paySum += outs[lo].pay;
+        }
+        var net = paySum - periods * price;
+        nets.push(net); sumNet += net; sumPay += paySum;
+        if (net >= 0) profit++;
+        if (paySum > 0) anyWin++;
+      }
+      var sorted = nets.slice().sort(function (a, b) { return a - b; });
+      function q(p) { return sorted[Math.min(runs - 1, Math.max(0, Math.floor(p * runs)))]; }
+      var loV = q(0.005), hiV = q(0.995);
+      if (hiV === loV) hiV = loV + 1;
+      var bins = 26, counts = [], b;
+      for (b = 0; b < bins; b++) counts.push(0);
+      for (r = 0; r < runs; r++) {
+        var x = nets[r], bi;
+        if (x <= loV) bi = 0;
+        else if (x >= hiV) bi = bins - 1;
+        else bi = Math.min(bins - 1, Math.floor((x - loV) / (hiV - loV) * bins));
+        counts[bi]++;
+      }
+      var cost = periods * price;
+      return {
+        periods: periods, runs: runs, price: price, cost: cost, seed: seed,
+        meanNet: sumNet / runs, meanPay: sumPay / runs, medianNet: q(0.5), p5: q(0.05), p95: q(0.95),
+        pProfit: profit / runs, pAnyWin: anyWin / runs,
+        pFloat: dist.pFloat, pAnyFixed: dist.pAnyFixed, expectedFixed: dist.expectedFixed,
+        hist: { lo: loV, hi: hiV, counts: counts, bins: bins, min: sorted[0], max: sorted[runs - 1] }
+      };
+    }
+
     return {
       computeAll: computeAll,
       rollingOccurrence: rollingOccurrence,
@@ -1133,7 +1248,10 @@
       bonferroniP: bonferroniP,
       frequencyStat: frequencyStat,
       uniformityTest: uniformityTest,
-      pairStat: pairStat
+      pairStat: pairStat,
+      chunkAudit: chunkAudit,
+      payoutDistribution: payoutDistribution,
+      monteCarlo: monteCarlo
     };
   }
 

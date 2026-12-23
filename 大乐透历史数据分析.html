@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="超级大乐透全量历史开奖数据分析：走势、遗漏、跨度、重号、共现热力图、奖金与返奖率、中奖查询与历史回测。多源自动更新，零依赖本地运行。">
 <meta name="theme-color" content="#9d0a22">
-<meta name="version" content="3.1.4">
+<meta name="version" content="3.2.0">
 <title>大乐透历史开奖数据分析</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=3.1.4">
+<link rel="stylesheet" href="css/styles.css?v=3.2.0">
 </head>
 <body>
 
@@ -35,6 +35,7 @@
         <span>统计范围</span>
         <select id="globalRange">
           <option value="0" selected>全部历史</option>
+          <option value="after:2013-11-27">2013-11-27 之后（剔除早期异常数据）</option>
           <option value="2000">近 2000 期</option>
           <option value="1000">近 1000 期</option>
           <option value="500">近 500 期</option>
@@ -71,6 +72,7 @@
       <a href="#prize" data-sec="prize">奖金</a>
       <a href="#pick" data-sec="pick">玩法实验室</a>
       <a href="#predict" data-sec="predict">预测</a>
+      <a href="#randomlab" data-sec="randomlab">随机实验室</a>
       <a href="#records" data-sec="records">记录</a>
       <a href="#plugins" data-sec="plugins">插件中心</a>
       <a href="#donate" data-sec="donate">支持</a>
@@ -163,6 +165,29 @@
       </table>
       </div>
       <p class="rules-note">📌 <b>追加投注</b>：基本投注 2 元基础上加 1 元，中一、二等奖可多得 80% 奖金。号码范围不变：前区 01–35 选 5，后区 01–12 选 2。2026 年 2 月 2 日之前的期次适用旧规则（9 奖级），历史公告按原始奖级名称展示。</p>
+      <div class="expect-box" id="rulesExpectBox">
+        <h3>🧮 期望账：把概率算成钱和时间</h3>
+        <div class="toolbar expect-ctrl">
+          <label>每月花
+            <select id="expMonthly" title="每月购彩预算">
+              <option value="20" selected>20 元</option>
+              <option value="50">50 元</option>
+              <option value="100">100 元</option>
+              <option value="200">200 元</option>
+            </select>
+          </label>
+          <label>坚持
+            <select id="expYears" title="坚持年数">
+              <option value="5">5 年</option>
+              <option value="10" selected>10 年</option>
+              <option value="20">20 年</option>
+              <option value="30">30 年</option>
+            </select>
+          </label>
+          <span class="dim-color" id="expNote"></span>
+        </div>
+        <div id="rulesExpect"></div>
+      </div>
     </div>
   </section>
 
@@ -209,6 +234,7 @@
   <section class="panel" id="freq" data-sec="freq">
     <div class="panel-head"><h2>📊 号码出现频率</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
     <div class="panel-body">
+      <div id="freqEarlyNote" class="early-note" hidden></div>
       <div class="chart-grid">
         <div class="chart-box"><h3>前区 01–35 出现次数（红柱为热号 TOP3）</h3><canvas id="chartFrontFreq" height="230"></canvas><div class="chart-tip"></div></div>
         <div class="chart-box"><h3>后区 01–12 出现次数</h3><canvas id="chartBackFreq" height="230"></canvas><div class="chart-tip"></div></div>
@@ -502,6 +528,39 @@
     </div>
   </section>
 
+  <!-- ============ 随机性实验室 ============ -->
+  <section class="panel" id="randomlab" data-sec="randomlab">
+    <div class="panel-head"><h2>🎲 随机性实验室</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
+    <div class="panel-body">
+      <div class="rlab-tabs" role="tablist" aria-label="随机性实验室视图">
+        <button type="button" class="rlab-tab active" id="labTabSim" role="tab" aria-selected="true">🎰 长期模拟</button>
+        <button type="button" class="rlab-tab" id="labTabAudit" role="tab" aria-selected="false">🩺 数据体检</button>
+      </div>
+      <div class="rlab-pane" id="labSim">
+        <p class="rules-note" id="labSimIntro"></p>
+        <div class="toolbar rlab-quick">
+          <span class="dim-color">快捷：</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="labQuick1" data-periods="156">1 年（156 期）</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="labQuick3" data-periods="468">3 年（468 期）</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="labQuick10" data-periods="1560">10 年（1560 期）</button>
+          <label class="rlab-slider">连买期数
+            <input type="range" id="labPeriods" min="52" max="2080" step="52" value="1560" aria-label="连买期数">
+          </label>
+          <span id="labPeriodsLabel" class="dim-color"></span>
+        </div>
+        <div class="rlab-stats" id="labSimStats"></div>
+        <div class="chart-box"><h3 id="labHistTitle">净收益分布</h3><canvas id="labHist" height="230"></canvas><div class="chart-tip"></div></div>
+        <p class="rules-note" id="labSimNote"></p>
+      </div>
+      <div class="rlab-pane" id="labAudit" hidden>
+        <p class="rules-note">把全部历史按期号从新到旧切成每 500 期一块，逐块对号码出现次数做卡方均匀性检验（p 越小越不像随机）。只描述历史数据的分布，不改写任何一期开奖结果。</p>
+        <div id="labAuditSummary"></div>
+        <div class="table-wrap"><table id="labAuditTable" class="rules-table"></table></div>
+        <div class="stat-test-box" id="labHotIllusion"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ 历史记录 ============ -->
   <section class="panel" id="records" data-sec="records">
     <div class="panel-head"><h2>🗂️ 历史开奖记录（最新在前）</h2><button class="panel-toggle" title="折叠 / 展开">▾</button></div>
@@ -589,41 +648,43 @@
 
 <footer>
   <div class="footer-top">
-    <span class="site-version" id="siteVersion">v3.1.4</span>
+    <span class="site-version" id="siteVersion">v3.2.0</span>
     <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
     <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
+    <span class="data-fingerprint" id="dataFingerprint" title=""></span>
   </div>
   <p class="legal-note"><b>⚠️ 法律与娱乐提醒：</b>本页面仅用于历史开奖数据统计、技术学习与个人娱乐研究，不构成任何彩票投注建议、方案推荐、收益承诺或中奖预测。彩票开奖为独立随机事件，历史频率、遗漏、共现与统计检验都不能预测未来结果；请理性参与、量力而行，未满 18 周岁不得购买彩票及兑奖，请勿追号、倍投或借贷购彩。</p>
   <p class="mt10">💡 数据说明：全部历史数据存放于同目录 <b>data.js</b>（含每期奖池、销量与开奖公告）。「在线更新」按「体彩官网 → 中彩网」顺序自动降级增量拉取，并缓存到浏览器本地；「写入数据」写回 data.js（仅本地服务器模式）；「内置数据」清除缓存。统计引擎、图表、中奖查询、数据源适配位于 <b>js/</b> 目录，零第三方运行时依赖。</p>
   <p class="mt8">数据自动更新：每周一 / 三 / 六 21:45、23:00（北京时间）</p>
 </footer>
 
-<script defer src="data.js?v=3.1.4"></script>
-<script defer src="js/game-rules.js?v=3.1.4"></script>
-<script defer src="js/game-shared.js?v=3.1.4"></script>
-<script defer src="js/dlt-shared.js?v=3.1.4"></script>
-<script defer src="js/dlt-sources.js?v=3.1.4"></script>
-<script defer src="js/game-core.js?v=3.1.4"></script>
-<script defer src="js/dlt-core.js?v=3.1.4"></script>
-<script defer src="js/dlt-charts.js?v=3.1.4"></script>
-<script defer src="js/feature-registry.js?v=3.1.4"></script>
-<script defer src="js/plugin-host.js?v=3.1.4"></script>
-<script defer src="js/builtin-plugins.js?v=3.1.4"></script>
-<script defer src="js/plugins/overview-workbench.js?v=3.1.4"></script>
-<script defer src="js/plugins/frequency-analysis.js?v=3.1.4"></script>
-<script defer src="js/plugins/visualization-core.js?v=3.1.4"></script>
-<script defer src="js/plugins/prize-tools.js?v=3.1.4"></script>
-<script defer src="js/plugins/experiment-lab.js?v=3.1.4"></script>
-<script defer src="js/plugins/history-records.js?v=3.1.4"></script>
-<script defer src="js/plugins/pick-lab-tool.js?v=3.1.4"></script>
-<script defer src="js/plugins/number-check.js?v=3.1.4"></script>
-<script defer src="js/pick-lab-core.js?v=3.1.4"></script>
-<script defer src="js/pick-lab.js?v=3.1.4"></script>
-<script defer src="js/game-check.js?v=3.1.4"></script>
-<script defer src="js/dlt-check.js?v=3.1.4"></script>
-<script defer src="js/game-share.js?v=3.1.4"></script>
-<script defer src="js/dlt-share.js?v=3.1.4"></script>
-<script defer src="js/game-app.js?v=3.1.4"></script>
-<script defer src="js/dlt-app.js?v=3.1.4"></script>
+<script defer src="data.js?v=3.2.0"></script>
+<script defer src="js/game-rules.js?v=3.2.0"></script>
+<script defer src="js/game-shared.js?v=3.2.0"></script>
+<script defer src="js/dlt-shared.js?v=3.2.0"></script>
+<script defer src="js/dlt-sources.js?v=3.2.0"></script>
+<script defer src="js/game-core.js?v=3.2.0"></script>
+<script defer src="js/dlt-core.js?v=3.2.0"></script>
+<script defer src="js/dlt-charts.js?v=3.2.0"></script>
+<script defer src="js/feature-registry.js?v=3.2.0"></script>
+<script defer src="js/plugin-host.js?v=3.2.0"></script>
+<script defer src="js/builtin-plugins.js?v=3.2.0"></script>
+<script defer src="js/plugins/overview-workbench.js?v=3.2.0"></script>
+<script defer src="js/plugins/frequency-analysis.js?v=3.2.0"></script>
+<script defer src="js/plugins/visualization-core.js?v=3.2.0"></script>
+<script defer src="js/plugins/prize-tools.js?v=3.2.0"></script>
+<script defer src="js/plugins/experiment-lab.js?v=3.2.0"></script>
+<script defer src="js/plugins/history-records.js?v=3.2.0"></script>
+<script defer src="js/plugins/pick-lab-tool.js?v=3.2.0"></script>
+<script defer src="js/plugins/number-check.js?v=3.2.0"></script>
+<script defer src="js/plugins/randomness-lab.js?v=3.2.0"></script>
+<script defer src="js/pick-lab-core.js?v=3.2.0"></script>
+<script defer src="js/pick-lab.js?v=3.2.0"></script>
+<script defer src="js/game-check.js?v=3.2.0"></script>
+<script defer src="js/dlt-check.js?v=3.2.0"></script>
+<script defer src="js/game-share.js?v=3.2.0"></script>
+<script defer src="js/dlt-share.js?v=3.2.0"></script>
+<script defer src="js/game-app.js?v=3.2.0"></script>
+<script defer src="js/dlt-app.js?v=3.2.0"></script>
 </body>
 </html>

@@ -18,10 +18,10 @@
 | 选号 | 前区 35 选 5 + 后区 12 选 2 | 红球 33 选 6 + 蓝球 16 选 1 |
 | 开奖 | 周一 / 三 / 六 21:25 | 周二 / 四 / 日 21:15 |
 | 奖级 | 2026 新规 7 奖级，含追加与 8 亿升级档 | 6 常规奖级 + 特别规定福运奖（奖池≥15亿） |
-| 数据 | `data.js`，2958 期；`ssq-data.js`，3537 期 |
+| 数据 | `data.js`，2965 期；`ssq-data.js`，3544 期 |
 | 数据源 | 页面在线：新浪 / 体彩官网 / 中彩网；Actions：新浪优先 | 页面在线：中国福彩官网（本地代理）/ 新浪彩票 JSONP；Actions：新浪彩票 |
 | 自动更新 | `update-data.yml`，开奖后 21:45 / 23:00 | `update-ssq-data.yml`，开奖后 21:45 / 23:00 |
-| 页面分区 | 22 个 | 21 个（没有「后区专项」） |
+| 页面分区 | 24 个 | 23 个（没有「后区专项」） |
 
 > 云端由 GitHub Actions 自动更新；本机长期运行用 `AUTO_UPDATE=1` 自动写盘；直接双击 HTML（`file://`）只做只读检查并提醒，不修改本地文件。
 
@@ -34,8 +34,8 @@
 | 能力 | 大乐透 | 双色球 |
 | --- | --- | --- |
 | 最新一期 | 号码、奖池、销量、完整公告、下期倒计时、过期提醒 | 同左；公告含一至六等奖及特别奖 |
-| 中奖查询 | 支持复式 12+6、追加投注，2026 新规 7 奖级 | 红球 6~20 个、蓝球 1~16 个，6 常规奖级 + 福运奖复式计算 |
-| 玩法规则 | 9 奖级 → 7 奖级、奖池 ≥8 亿升级档 | 6 常规奖级 + 特别规定福运奖、固定奖金额、复式上限 |
+| 中奖查询 | 支持复式 12+6、追加投注，2026 新规 7 奖级；未中奖时提示「差一点」最小补号方案 | 红球 6~20 个、蓝球 1~16 个，6 常规奖级 + 福运奖复式计算；未中奖同样提示「差一点」 |
+| 玩法规则 | 9 奖级 → 7 奖级、奖池 ≥8 亿升级档；「期望账」把月投入 / 年数折算成期望净亏、包圆成本与头奖难度 | 同左，按双色球组合数 17,721,088 注折算 |
 | 历史记录 | 搜索 / 翻页 / 展开公告 / 点期号回填 / 导出 CSV | 同左 |
 | 号码走势 | 前区 / 后区走势网格，可显示遗漏，点击看详情 | 红球 / 蓝球走势网格，可显示遗漏 |
 | 出现频率 | 前区 / 后区频率柱状图 + 冷热 TOP10 | 红球 / 蓝球频率柱状图 + 冷热 TOP10 |
@@ -53,11 +53,13 @@
 | 选号玩法实验室 | 固定号 + 随机补号 → 一张复式/胆拖号码；可直接设 6+3、6+4 等规格并显示注数、金额；预算内自动缩减补号；单次最多 2000 注 | 同左，红球 / 蓝球同构（蓝球锁 1 个） |
 | 下一期预测 | 7 种统计方法 + 可配置回测 + 随机基准 | 同左，7 种方法、常规 6 奖级回测（福运奖未计入） |
 | 分享图 | 1080×1350 PNG，含推荐号码、评分、回测 | 同左，白底报告卡 |
-| 数据诊所 | 来源、期数、数据时间、本地质量校验、缺失值统计、源探测 | 同左；Actions 状态 |
+| 随机性实验室 | 长期购彩蒙特卡洛（净收益分布直方图 / 回本概率）+ 500 期分段卡方数据体检 + 热号错觉对照，可一键切到剔除早期异常数据 | 同左（8 块体检全部正常，无异常区块） |
+| 数据诊所 | 来源、期数、数据时间、本地质量校验、缺失值统计、源探测、历史均匀性摘要（可跳到数据体检） | 同左；Actions 状态 |
 
 ### 体验
 
-- **统计范围一键切换**：全部历史 / 近 2000 / 1000 / 500 / 300 / 100 / 50 期，所有统计与图表即时重算
+- **统计范围一键切换**：全部历史 / 近 2000 / 1000 / 500 / 300 / 100 / 50 期；大乐透另有「2013-11-27 之后（剔除早期异常数据）」档，所有统计与图表即时重算
+- **数据可核对**：页脚展示数据指纹（SHA-256 前 16 位）；频率面板在统计范围包含异常早期区块时给出提醒条，一键改用干净数据
 - **深色 / 浅色主题**：跟随系统偏好，也可手动切换并记忆（快捷键 `T`）
 - **手机端深度优化**：压缩顶栏 / 头图 / 卡片留白；历史记录卡片化；走势图与宽表固定首列并提示横向滑动；图表坐标轴标签自动避让；玩法实验室控件两列排布、号码按钮 36px；Toast 与悬浮按钮避开底部安全区
 - **响应式 + 单行滚动导航**：手机端不撑高吸顶栏；430px 以下品牌只保留 logo，330px 以下概览卡片单列
@@ -182,28 +184,28 @@ npm run lint           # 所有 JS 语法检查
 
 ### 测试覆盖
 
-`npm test` 覆盖双彩种数据校验 / 合并去重 / 文件往返、统计引擎守恒关系、大乐透 13 个中奖条件、双色球 6 个常规奖级 + 福运奖、最新一期奖池上下文、复式注数守恒、回测可复现性、两个页面的 HTML/JS id 与锚点契约、PWA manifest 与数据诊所链接、双色球官网字段映射与增量合并，以及在最小 DOM 桩里真实执行页面脚本的集成冒烟测试。
+`npm test` 覆盖双彩种数据校验 / 合并去重 / 文件往返、统计引擎守恒关系、大乐透 13 个中奖条件、双色球 6 个常规奖级 + 福运奖、最新一期奖池上下文、复式注数守恒、回测可复现性、两个页面的 HTML/JS id 与锚点契约、PWA manifest 与数据诊所链接、双色球官网字段映射与增量合并、χ² 检验 p 值精度（gammln）、分段卡方体检 / 奖级概率分布 / 蒙特卡洛 / SHA-256 指纹 / 「差一点」补号枚举，以及在最小 DOM 桩里真实执行页面脚本的集成冒烟测试（含随机性实验室、早期提示条、剔除早期范围档、期望账、数据诊所联动）。
 
 ---
 
 ## 项目结构
 
 ```text
-大乐透历史数据分析.html     大乐透页面（hero / 22 个面板 / 数据诊所 / 分享图）
-双色球历史数据分析.html     双色球页面（21 个面板 / 一键切换）
+大乐透历史数据分析.html     大乐透页面（hero / 24 个面板 / 数据诊所 / 分享图）
+双色球历史数据分析.html     双色球页面（23 个面板 / 一键切换）
 index.html                  旧链接跳转页
 css/styles.css              设计系统：亮暗主题、响应式、号码球、面板、弹窗
 
 js/game-rules.js            单一规则源：双彩种号码范围、奖级奖金、开奖时间、和值/预测/分享图/数据文件参数
-js/game-shared.js           通用工具与规则驱动接口：格式化、转义、校验、CSV、随机、开奖上下文
-js/game-core.js             通用统计引擎：computeAll / 预测 / 回测
-js/game-check.js            通用中奖查询（由规则决定奖级与固定奖）
+js/game-shared.js           通用工具与规则驱动接口：格式化、转义、校验、CSV、随机、开奖上下文、sha256Hex（数据指纹）
+js/game-core.js             通用统计引擎：computeAll / 预测 / 回测 / 分段卡方体检（chunkAudit）/ 奖级概率分布（payoutDistribution）/ 蒙特卡洛（monteCarlo）
+js/game-check.js            通用中奖查询（由规则决定奖级与固定奖）；nearestMiss 枚举「差一点」最小补号
 js/game-share.js            通用 1080×1350 分享图渲染
 js/game-app.js              通用页面引擎：面板渲染、统计范围、在线更新、数据诊所、弹窗与交互
 js/feature-registry.js       受控插件注册中心：元信息、依赖拓扑、权限校验、版本兼容与事件总线
 js/plugin-host.js            插件宿主内核：服务注入、权限网关、生命周期、渲染调度、异常隔离与运行时启停
 js/builtin-plugins.js        内置插件入口：汇总 js/plugins/*.js 静态定义（兼容 v2.6 轻量清单入口）
-js/plugins/*.js              8 个功能域插件：概览与最新开奖 / 频率分析 / 可视化 / 奖金工具 / 实验实验室 / 历史记录 / 玩法选号 / 中奖查询
+js/plugins/*.js              9 个功能域插件：概览与最新开奖 / 频率分析 / 可视化 / 奖金工具 / 实验实验室 / 历史记录 / 玩法选号 / 中奖查询 / 随机性实验室
 
 js/dlt-shared.js            大乐透薄包装（game-shared + 大乐透规则）
 js/dlt-sources.js           大乐透数据源适配：新浪 / 官网 / 中彩网 / JSONP / 浏览器兜底
@@ -292,12 +294,18 @@ var SSQ_DATA_META = {
 
 ```text
 大乐透：data.js → game-rules → game-shared → dlt-shared → dlt-sources → game-core → dlt-core
-        → dlt-charts → pick-lab-core → pick-lab → game-check → dlt-check → game-share → dlt-share
-        → game-app → dlt-app
+        → dlt-charts → feature-registry → plugin-host → builtin-plugins → plugins/overview-workbench
+        → plugins/frequency-analysis → plugins/visualization-core → plugins/prize-tools
+        → plugins/experiment-lab → plugins/history-records → plugins/pick-lab-tool
+        → plugins/number-check → plugins/randomness-lab → pick-lab-core → pick-lab
+        → game-check → dlt-check → game-share → dlt-share → game-app → dlt-app
 
 双色球：ssq-data.js → game-rules → game-shared → ssq-shared → ssq-sources → game-core → ssq-core
-        → dlt-charts → pick-lab-core → pick-lab → game-check → ssq-check → game-share → ssq-share
-        → game-app → ssq-app
+        → dlt-charts → feature-registry → plugin-host → builtin-plugins → plugins/overview-workbench
+        → plugins/frequency-analysis → plugins/visualization-core → plugins/prize-tools
+        → plugins/experiment-lab → plugins/history-records → plugins/pick-lab-tool
+        → plugins/number-check → plugins/randomness-lab → pick-lab-core → pick-lab
+        → game-check → ssq-check → game-share → ssq-share → game-app → ssq-app
 ```
 
 `test/dom-contract.test.js` 与 `test/ssq-dom.test.js` 会锁定顺序与依赖关系。
@@ -367,6 +375,14 @@ A：Service Worker 是网络优先，正常刷新会拿新文件；如果 CDN / 
 ---
 
 ## 版本
+
+### v3.2.0（main，「开奖簿」启发改造）
+
+- 新增「随机性实验室」面板（内置插件 `randomness-lab`）：长期购彩蒙特卡洛（连买 1~40 年，总投入 / 固定奖返奖率 / 中位净收益 / 回本概率 / 净收益分布直方图）+ 500 期一段的卡方数据体检（大乐透检出 07001–10100、10101–13139 两个显著异常区块，双色球全部正常）+ 热号错觉对照
+- 统计范围新增大乐透专属档「2013-11-27 之后（剔除早期异常数据）」；频率面板在包含异常区块时显示早期数据提醒条，一键切换；数据诊所新增历史均匀性摘要与跳转数据体检
+- 中奖查询未中奖时显示「差一点」（nearestMiss 枚举最小补号与对应奖级）；规则页新增「期望账」（月投入 × 年数的期望净亏、包圆全组合成本、头奖难度类比）；页脚新增数据指纹（SHA-256 前 16 位）
+- 修复 game-core 中 gammln 实现错误（此前所有 χ² 检验 p 值失真）
+- 全量 192 项单元测试 + 106 项浏览器端到端检查通过；统一版本号 3.2.0 / 缓存 `dlt-cache-v3.2.0`
 
 ### v3.1.2（特性分支 `feature/feature-registry-v2.6`，删除首页研究工作台）
 

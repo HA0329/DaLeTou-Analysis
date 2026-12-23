@@ -40,6 +40,9 @@
     newRuleDate: '2026-02-02',
     upgradePool: 800000000,
     fuyun: null,
+    // 数据体检结论：2007–2013 早期两段（07001–10100、10101–13139）号码分布卡方显著偏离随机模型（p<0.001），
+    // 统计范围可选用「该日期之后」剔除早期数据；双色球无此问题（null）
+    dataAudit: { startAfter: '2013-11-27' },
     prize: {
       prefix: {
         '5+2': 1, '5+1': 2, '5+0': 3, '4+2': 3, '4+1': 4, '4+0': 5,
@@ -112,6 +115,7 @@
     draw: { weekdays: [0, 2, 4], hour: 21, minute: 15 },
     newRuleDate: null,
     upgradePool: null,
+    dataAudit: null,
     // 特别规定期间的福运奖：奖池 ≥15 亿时启动，3+0 单注 5 元，开奖后奖池 <3 亿停止；
     // 当期是否执行以开奖公告是否列出「福运奖」为准
     fuyun: { level: 7, name: '福运奖', cond: '3+0', base: 5, start: 1500000000, stop: 300000000 },
