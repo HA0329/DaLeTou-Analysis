@@ -76,7 +76,7 @@
       balance: { oddMin: 2, oddMax: 3, bigMin: 2, bigMax: 3, sumDelta: 20 }
     },
     share: {
-      title: '大乐透历史开奖数据分析', sub: 'SUPER LOTTO · 历史开奖数据',
+      title: '大乐透历史开奖数据分析', sub: '历史开奖数据分析 · 研究分享',
       logoChar: '7', logoRatio: 0.98, cardValueFont: 38,
       main: { r: 42, gap: 96, plusFont: 44, plusDx: 52, plusDy: 14, backDx: 108, backGap: 92 },
       top: { r: 25, gap: 62, barX: 506, barFont: 28, barDy: 10, backX: 560 },
@@ -151,7 +151,7 @@
       balance: { oddMin: 3, oddMax: 3, bigMin: 3, bigMax: 3, sumDelta: 25 }
     },
     share: {
-      title: '双色球历史开奖数据分析', sub: 'DOUBLE COLOR BALL · 历史开奖数据',
+      title: '双色球历史开奖数据分析', sub: '历史开奖数据分析 · 研究分享',
       logoChar: '双', logoRatio: 0.95, cardValueFont: 36,
       main: { r: 34, gap: 78, plusFont: 40, plusDx: 44, plusDy: 12, backDx: 98, backGap: 78 },
       top: { r: 23, gap: 58, barX: 486, barFont: 26, barDy: 9, backX: 540 },

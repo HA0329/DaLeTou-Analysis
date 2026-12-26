@@ -131,7 +131,7 @@ function runAutoUpdate(kind, slotKey) {
   const info = AUTO_KINDS[kind];
   if (!info) return;
 
-  // 进程锁：防止 21:45 / 23:00 两个窗口或手动更新重叠写同一个数据文件。
+  // 进程锁：防止 21:45 / 23:00 / 23:30 三个窗口或手动更新重叠写同一个数据文件。
   try {
     fs.writeFileSync(AUTO_LOCK_FILE, JSON.stringify({ pid: process.pid, kind, at: new Date().toISOString() }), { encoding: 'utf8', flag: 'wx' });
   } catch (e) {
@@ -221,7 +221,8 @@ function maybeAutoUpdate() {
   const p = bjParts(new Date());
   autoState.lastCheck = new Date().toISOString();
   let slot = '';
-  if (p.minutes >= 23 * 60) slot = '23:00';
+  if (p.minutes >= 23 * 60 + 30) slot = '23:30';
+  else if (p.minutes >= 23 * 60) slot = '23:00';
   else if (p.minutes >= 21 * 60 + 45) slot = '21:45';
   if (!slot) { saveAutoState(); return; }
 
@@ -461,7 +462,7 @@ server.listen(PORT, HOST, () => {
   console.log('大乐透分析已启动: http://' + HOST + ':' + PORT + '/');
   console.log('数据文件: ' + path.join(ROOT, DATA_FILE) + '（在线更新 / 写入数据文件均需通过本服务器打开页面）');
   if (AUTO_UPDATE) {
-    console.log('本机自动更新已开启：开奖日 21:45 / 23:00 检查并写回数据；日志 logs/auto-update.log');
+    console.log('本机自动更新已开启：开奖日 21:45 / 23:00 / 23:30 检查并写回数据；日志 logs/auto-update.log');
     setTimeout(maybeAutoUpdate, 2500);
     setInterval(maybeAutoUpdate, 5 * 60 * 1000);
   } else {

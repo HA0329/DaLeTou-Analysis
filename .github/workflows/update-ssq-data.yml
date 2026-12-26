@@ -7,10 +7,12 @@ name: Update SSQ Lottery Data
 # 北京时间（UTC+8）周二 / 周四 / 周日 21:15 开奖：
 #   21:45 = UTC 13:45（开奖后 30 分钟）
 #   23:00 = UTC 15:00（兜底：接口延迟或前一次排队）
+#   23:30 = UTC 15:30（第二次兜底：前两次都失败时补跑）
 on:
   schedule:
     - cron: '45 13 * * 0,2,4'
     - cron: '0 15 * * 0,2,4'
+    - cron: '30 15 * * 0,2,4'
   push:
     paths:
       - 'update-ssq.js'

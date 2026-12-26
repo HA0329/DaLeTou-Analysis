@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="双色球全量历史开奖数据分析：红球走势、遗漏、跨度、重号、共现热力图、奖池与返奖率、中奖查询与历史回测。零依赖静态运行。">
 <meta name="theme-color" content="#9d0a22">
-<meta name="version" content="3.2.0">
+<meta name="version" content="3.3.0">
 <title>双色球历史开奖数据分析</title>
 <link rel="manifest" href="manifest-ssq.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="css/styles.css?v=3.2.0">
+<link rel="stylesheet" href="css/styles.css?v=3.3.0">
 </head>
 <body>
 
@@ -43,7 +43,7 @@
           <option value="50">近 50 期</option>
         </select>
       </label>
-      <button class="btn btn-primary" id="btnUpdate" title="优先从中国福彩官网 / 新浪彩票公开接口增量拉取最新开奖；失败自动改用仓库同步数据">在线更新</button>
+      <button class="btn btn-ghost btn-update" id="btnUpdate" title="先比对本仓库最新期号（毫秒级）；需要时再从中国福彩官网 / 新浪彩票公开接口增量拉取最新开奖，失败自动改用仓库同步数据">在线更新</button>
       <button class="btn btn-ghost" id="btnSaveData" title="抓取最新数据并写回同目录 ssq-data.js（需通过本地服务器打开）">写入数据</button>
       <button class="btn btn-ghost" id="btnReset" title="清除本地缓存，恢复使用 ssq-data.js 内置数据">内置数据</button>
       <button class="btn btn-ghost icon-btn" id="btnTheme" title="切换深色 / 浅色主题（快捷键 T）" aria-label="切换主题">◐</button>
@@ -51,29 +51,41 @@
   </div>
   <div class="nav-wrap">
     <nav class="nav" id="mainNav" aria-label="页面分区">
-      <a href="#overview" data-sec="overview" class="active">概览</a>
-      <a href="#latest" data-sec="latest">最新</a>
-      <a href="#check" data-sec="check">中奖查询</a>
-      <a href="#rules" data-sec="rules">规则</a>
-      <a href="#pooltrend" data-sec="pooltrend">奖池</a>
-      <a href="#trend" data-sec="trend">走势图</a>
-      <a href="#freq" data-sec="freq">频率</a>
-      <a href="#omit" data-sec="omit">遗漏</a>
-      <a href="#sum" data-sec="sum">和值</a>
-      <a href="#span" data-sec="span">跨度</a>
-      <a href="#dist" data-sec="dist">结构</a>
-      <a href="#repeat" data-sec="repeat">重号邻号</a>
-      <a href="#mod3" data-sec="mod3">012路</a>
-      <a href="#matrix" data-sec="matrix">号码矩阵</a>
-      <a href="#cooccur" data-sec="cooccur">共现</a>
-      <a href="#combo" data-sec="combo">组合</a>
-      <a href="#prize" data-sec="prize">奖金</a>
-      <a href="#pick" data-sec="pick">玩法实验室</a>
-      <a href="#predict" data-sec="predict">预测</a>
-      <a href="#randomlab" data-sec="randomlab">随机实验室</a>
-      <a href="#records" data-sec="records">记录</a>
-      <a href="#plugins" data-sec="plugins">插件中心</a>
-      <a href="#donate" data-sec="donate">支持</a>
+      <div class="nav-group" role="group" aria-label="总览">
+        <span class="nav-group-label">总览</span>
+        <a href="#overview" data-sec="overview" class="active">概览</a>
+        <a href="#latest" data-sec="latest">最新</a>
+        <a href="#check" data-sec="check">中奖查询</a>
+        <a href="#rules" data-sec="rules">规则</a>
+        <a href="#pooltrend" data-sec="pooltrend">奖池</a>
+      </div>
+      <div class="nav-group" role="group" aria-label="分析">
+        <span class="nav-group-label">分析</span>
+        <a href="#trend" data-sec="trend">走势图</a>
+        <a href="#freq" data-sec="freq">频率</a>
+        <a href="#omit" data-sec="omit">遗漏</a>
+        <a href="#sum" data-sec="sum">和值</a>
+        <a href="#span" data-sec="span">跨度</a>
+        <a href="#dist" data-sec="dist">结构</a>
+        <a href="#repeat" data-sec="repeat">重号邻号</a>
+        <a href="#mod3" data-sec="mod3">012路</a>
+        <a href="#matrix" data-sec="matrix">号码矩阵</a>
+        <a href="#cooccur" data-sec="cooccur">共现</a>
+        <a href="#combo" data-sec="combo">组合</a>
+        <a href="#prize" data-sec="prize">奖金</a>
+      </div>
+      <div class="nav-group" role="group" aria-label="实验">
+        <span class="nav-group-label">实验</span>
+        <a href="#pick" data-sec="pick">玩法实验室</a>
+        <a href="#predict" data-sec="predict">预测</a>
+        <a href="#randomlab" data-sec="randomlab">随机实验室</a>
+      </div>
+      <div class="nav-group" role="group" aria-label="其他">
+        <span class="nav-group-label">其他</span>
+        <a href="#records" data-sec="records">记录</a>
+        <a href="#plugins" data-sec="plugins">插件中心</a>
+        <a href="#donate" data-sec="donate">支持</a>
+      </div>
     </nav>
   </div>
   <div class="update-bar" id="updateBar" hidden>
@@ -94,6 +106,15 @@
     <div class="hero-actions">
       <a class="btn btn-hero" href="#latest">查看最新一期</a>
       <button class="btn btn-line" id="btnDataHealth" type="button">数据诊所</button>
+    </div>
+    <div class="hero-quick" aria-label="常用入口">
+      <span class="hero-quick-label">常用入口</span>
+      <a class="hero-quick-link" href="#randomlab">🎲 随机实验室</a>
+      <a class="hero-quick-link" href="#check">🎯 中奖查询</a>
+      <a class="hero-quick-link" href="#trend">📋 走势图</a>
+      <a class="hero-quick-link" href="#omit">⏳ 遗漏榜</a>
+      <a class="hero-quick-link" href="#pick">🎛️ 玩法实验室</a>
+      <a class="hero-quick-link" href="#records">🗂️ 历史记录</a>
     </div>
     <!-- 保留旧版头图数据节点，兼容既有渲染与契约测试；当前视觉不展示 -->
     <dl class="hero-stats" id="heroStats" hidden></dl>
@@ -185,6 +206,21 @@
         </div>
         <div id="rulesExpect"></div>
       </div>
+      <details class="glossary">
+        <summary>📖 术语小词典（AC 值 / 012 路 / 回补压力 / χ² / p 值 / 校正 p）</summary>
+        <dl>
+          <dt>AC 值</dt><dd>离散度指标：一注号码两两差值去重后的个数 −（选号个数 − 1）。差值种类越多，号码铺得越开；5 个前区号满值 AC = 6。</dd>
+          <dt>012 路</dt><dd>把每个号码除以 3，按余数 0 / 1 / 2 分成三组，数一注里各组各出几个。例：「2:2:1」= 余 0 的 2 个、余 1 的 2 个、余 2 的 1 个。</dd>
+          <dt>遗漏 / 当前遗漏</dt><dd>某个号码连续多少期没开出。当前遗漏 = 截至最新一期的连续未开出期数；平均遗漏 = 历史上相邻两次开出之间的平均间隔；最大遗漏 = 历史最长间隔。</dd>
+          <dt>回补压力</dt><dd>当前遗漏 ÷ 平均遗漏。> 1 说明这个号码比平时的间隔等得更久，≥ 2 标为「偏冷」。它只描述现状，不代表「该出了」——每期开奖都是独立的。</dd>
+          <dt>和值 / 跨度</dt><dd>和值 = 一注号码相加之和；跨度 = 最大号 − 最小号，衡量号码铺得多开。</dd>
+          <dt>重号 / 邻号 / 同尾</dt><dd>重号：与上一期相同的号码个数；邻号：与上一期号码相差 1 的个数；同尾：末位数字相同的号码个数。</dd>
+          <dt>χ²（卡方）与 p 值</dt><dd>检验「号码出现次数是否真的均匀」。χ² 越大、p 越小，越不像随机；习惯上 p &lt; 0.05 才值得留意。</dd>
+          <dt>校正 p（Bonferroni）</dt><dd>一次检验 35 个号码，总有几个「碰巧」显著。把 p 值乘以检验次数做保守校正，校正后仍显著才算真偏离。</dd>
+          <dt>95% CI（置信区间）</dt><dd>假设开奖完全随机，某个号码的出现次数有 95% 的概率落在这个范围里。落在范围内属于正常波动，不必过度解读。</dd>
+          <dt>返奖率（两种口径）</dt><dd><b>加权返奖率</b> = 全部期次派奖总额 ÷ 销量总额（整体口径，即「一共投 100 元平均拿回多少」，与「期望账」同一算法）；<b>单期返奖率均值</b> = 每期（派奖 ÷ 销量）再取算术平均，小销量期会把数值放大。两者都含浮动奖。</dd>
+        </dl>
+      </details>
     </div>
   </section>
 
@@ -392,7 +428,7 @@
       </div>
       <h3>各奖级累计统计（当前统计范围内的开奖公告）</h3>
       <div class="table-wrap"><table id="prizeLevelTable"></table></div>
-      <p class="rules-note">返奖率为近似值：按官方公告的常规 6 个奖级「中奖注数 × 单注奖金」求和后除以当期销量；福运奖、派奖特别奖、调节基金与派奖活动细节未计入。</p>
+      <p class="rules-note">返奖率为近似值：按官方公告的常规 6 个奖级「中奖注数 × 单注奖金」求和后除以当期销量；福运奖、派奖特别奖、调节基金与派奖活动细节未计入。　上面两张返奖率卡片口径不同：<b>加权返奖率</b> = 全部期次派奖总额 ÷ 销量总额（整体口径，与「期望账」一致），<b>单期返奖率均值</b> = 每期返奖率的简单平均（小销量期会放大数值）；看整体水平请用加权返奖率。</p>
     </div>
   </section>
 
@@ -548,7 +584,8 @@
       <div class="toolbar">
         <input type="search" id="searchIssue" placeholder="搜索期号或开奖日期，如 2026137 / 2026-11-29（快捷键 /）">
         <select id="recordCount">
-          <option value="50" selected>每页50条</option>
+          <option value="20" selected>每页20条</option>
+          <option value="50">每页50条</option>
           <option value="100">每页100条</option>
           <option value="200">每页200条</option>
           <option value="0">全部显示</option>
@@ -587,7 +624,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
     <div class="modal-head">
       <div>
-        <p class="panel-kicker">DATA HEALTH</p>
+        <p class="panel-kicker">数据体检</p>
         <h2 id="dmTitle">数据诊所</h2>
       </div>
       <button class="modal-close" type="button" data-close="dataModal" aria-label="关闭">×</button>
@@ -600,9 +637,12 @@
       <div class="dm-actions">
         <button class="btn btn-primary" id="dmUpdate" type="button">在线更新</button>
         <button class="btn btn-ghost" id="dmHealth" type="button">仅检测数据源</button>
-        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-ssq-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
       </div>
-      <p class="dm-note">自动更新：每周二 / 四 / 日 21:45 起由 GitHub Actions 从新浪彩票接口增量抓取（23:00 兜底），校验后写入 <code>ssq-data.js</code>。页面「在线更新」优先请求公开开奖接口：本地服务器模式走中国福彩官网代理，GitHub Pages 模式使用支持跨域的新浪彩票接口；在线源不可用时才读取仓库 <code>ssq-data.js</code> 兜底。</p>
+      <details class="dm-more">
+        <summary>高级信息：自动更新记录与同步说明</summary>
+        <p class="dm-note">自动更新：每周二 / 四 / 日 21:45 起由 GitHub Actions 从新浪彩票接口增量抓取（23:00、23:30 兜底），校验后写入 <code>ssq-data.js</code>。页面「在线更新」优先请求公开开奖接口：本地服务器模式走中国福彩官网代理，GitHub Pages 模式使用支持跨域的新浪彩票接口；在线源不可用时才读取仓库 <code>ssq-data.js</code> 兜底。</p>
+        <a class="btn btn-ghost" id="dmActionsLink" href="https://github.com/HA0329/DaLeTou-Analysis/actions/workflows/update-ssq-data.yml" target="_blank" rel="noopener">查看自动更新记录 ↗</a>
+      </details>
     </div>
   </div>
 </div>
@@ -613,7 +653,7 @@
   <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
     <div class="modal-head">
       <div>
-        <p class="panel-kicker">SHARE CARD</p>
+        <p class="panel-kicker">研究分享图</p>
         <h2 id="shareTitle">本期研究分享图</h2>
       </div>
       <button class="modal-close" type="button" data-close="shareModal" aria-label="关闭">×</button>
@@ -628,44 +668,49 @@
 
 <footer>
   <div class="footer-top">
-    <span class="site-version" id="siteVersion">v3.2.0</span>
-    <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
-    <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
-    <span class="data-fingerprint" id="dataFingerprint" title=""></span>
+    <span class="site-version" id="siteVersion">v3.3.0</span>
+    <details class="footer-about">
+      <summary>关于与数据校验</summary>
+      <div class="footer-about-body">
+        <span class="repo-url">github.com/HA0329/DaLeTou-Analysis</span>
+        <a class="repo-link" href="https://github.com/HA0329/DaLeTou-Analysis" target="_blank" rel="noopener">项目仓库 ↗</a>
+        <span class="data-fingerprint" id="dataFingerprint" title=""></span>
+      </div>
+    </details>
   </div>
   <p class="legal-note"><b>⚠️ 法律与娱乐提醒：</b>本页面仅用于历史开奖数据统计、技术学习与个人娱乐研究，不构成任何彩票投注建议、方案推荐、收益承诺或中奖预测。彩票开奖为独立随机事件，历史频率、遗漏、共现与统计检验都不能预测未来结果；请理性参与、量力而行，未满 18 周岁不得购买彩票及兑奖，请勿追号、倍投或借贷购彩。</p>
   <p class="mt10">💡 数据说明：全部历史数据存放于同目录 <b>ssq-data.js</b>（最近 500 期含奖池、销量与开奖公告）。「在线更新」优先从中国福彩官网 / 新浪彩票公开接口增量获取最新开奖，并缓存到浏览器本地；在线源不可用时才读取仓库同步的 ssq-data.js。本地服务器模式下「写入数据」会把新数据写回 ssq-data.js；「内置数据」清除缓存。统计引擎、图表与中奖判定位于 <b>js/</b> 目录，抓取脚本为 <b>update-ssq.js</b>，零第三方运行时依赖。</p>
-  <p class="mt8">数据自动更新：每周二 / 四 / 日 21:45（23:00 兜底）</p>
+  <p class="mt8">数据自动更新：每周二 / 四 / 日 21:45（23:00、23:30 兜底）</p>
 </footer>
 
-<script defer src="ssq-data.js?v=3.2.0"></script>
-<script defer src="js/game-rules.js?v=3.2.0"></script>
-<script defer src="js/game-shared.js?v=3.2.0"></script>
-<script defer src="js/ssq-shared.js?v=3.2.0"></script>
-<script defer src="js/ssq-sources.js?v=3.2.0"></script>
-<script defer src="js/game-core.js?v=3.2.0"></script>
-<script defer src="js/ssq-core.js?v=3.2.0"></script>
-<script defer src="js/dlt-charts.js?v=3.2.0"></script>
-<script defer src="js/feature-registry.js?v=3.2.0"></script>
-<script defer src="js/plugin-host.js?v=3.2.0"></script>
-<script defer src="js/builtin-plugins.js?v=3.2.0"></script>
-<script defer src="js/plugins/overview-workbench.js?v=3.2.0"></script>
-<script defer src="js/plugins/frequency-analysis.js?v=3.2.0"></script>
-<script defer src="js/plugins/visualization-core.js?v=3.2.0"></script>
-<script defer src="js/plugins/prize-tools.js?v=3.2.0"></script>
-<script defer src="js/plugins/experiment-lab.js?v=3.2.0"></script>
-<script defer src="js/plugins/history-records.js?v=3.2.0"></script>
-<script defer src="js/plugins/pick-lab-tool.js?v=3.2.0"></script>
-<script defer src="js/plugins/number-check.js?v=3.2.0"></script>
-<script defer src="js/plugins/randomness-lab.js?v=3.2.0"></script>
-<script defer src="js/pick-lab-core.js?v=3.2.0"></script>
-<script defer src="js/pick-lab.js?v=3.2.0"></script>
-<script defer src="js/game-check.js?v=3.2.0"></script>
-<script defer src="js/ssq-check.js?v=3.2.0"></script>
-<script defer src="js/game-share.js?v=3.2.0"></script>
-<script defer src="js/ssq-share.js?v=3.2.0"></script>
-<script defer src="js/game-app.js?v=3.2.0"></script>
-<script defer src="js/ssq-app.js?v=3.2.0"></script>
+<script defer src="ssq-data.js?v=3.3.0"></script>
+<script defer src="js/game-rules.js?v=3.3.0"></script>
+<script defer src="js/game-shared.js?v=3.3.0"></script>
+<script defer src="js/ssq-shared.js?v=3.3.0"></script>
+<script defer src="js/ssq-sources.js?v=3.3.0"></script>
+<script defer src="js/game-core.js?v=3.3.0"></script>
+<script defer src="js/ssq-core.js?v=3.3.0"></script>
+<script defer src="js/dlt-charts.js?v=3.3.0"></script>
+<script defer src="js/feature-registry.js?v=3.3.0"></script>
+<script defer src="js/plugin-host.js?v=3.3.0"></script>
+<script defer src="js/builtin-plugins.js?v=3.3.0"></script>
+<script defer src="js/plugins/overview-workbench.js?v=3.3.0"></script>
+<script defer src="js/plugins/frequency-analysis.js?v=3.3.0"></script>
+<script defer src="js/plugins/visualization-core.js?v=3.3.0"></script>
+<script defer src="js/plugins/prize-tools.js?v=3.3.0"></script>
+<script defer src="js/plugins/experiment-lab.js?v=3.3.0"></script>
+<script defer src="js/plugins/history-records.js?v=3.3.0"></script>
+<script defer src="js/plugins/pick-lab-tool.js?v=3.3.0"></script>
+<script defer src="js/plugins/number-check.js?v=3.3.0"></script>
+<script defer src="js/plugins/randomness-lab.js?v=3.3.0"></script>
+<script defer src="js/pick-lab-core.js?v=3.3.0"></script>
+<script defer src="js/pick-lab.js?v=3.3.0"></script>
+<script defer src="js/game-check.js?v=3.3.0"></script>
+<script defer src="js/ssq-check.js?v=3.3.0"></script>
+<script defer src="js/game-share.js?v=3.3.0"></script>
+<script defer src="js/ssq-share.js?v=3.3.0"></script>
+<script defer src="js/game-app.js?v=3.3.0"></script>
+<script defer src="js/ssq-app.js?v=3.3.0"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

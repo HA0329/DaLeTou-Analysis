@@ -122,37 +122,43 @@
         var cost = totalCombos * (GAME.price + (append ? 1 : 0));
         var stat = res.stat;
 
+        var keys = Object.keys(stat).map(Number).sort(function (a, b2) { return a - b2; });
+        var fixedWin = 0, floatCombos = 0;
+        keys.forEach(function (lv) {
+          if (lv <= 2) floatCombos += stat[lv].combos; else fixedWin += stat[lv].money;
+        });
+
         var html = '<div class="ck-box">';
-        html += '<p><b>对照：第 ' + esc(draw[0]) + ' 期（' + esc(draw[1]) + '）</b>　开奖号码：' +
-          FD.map(pad2).join(' ') + ' <span class="ck-sep">+</span> ' + BD.map(pad2).join(' ') + '</p>';
-        html += '<p>你的' + FRONT_LABEL + '命中 <b class="ck-hit">' + mF + '</b> 个：' + (hitF.length ? hitF.map(pad2).join(' ') : '—') +
-          '；' + BACK_LABEL + '命中 <b class="ck-hit">' + mB + '</b> 个：' + (hitB.length ? hitB.map(pad2).join(' ') : '—') + '</p>';
-        if (GAME.newRuleDate) {
-          if (ctx.prePool || pool || sales) {
-            html += '<p class="dim">该期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 ' + (ctx.prePool / 1e8).toFixed(2) + ' 亿元' +
-              (isNewRule ? (upgraded ? '（≥8亿，固定奖按升级档兑付）' : '（&lt;8亿，按基本档兑付）') : '') +
-              (pool ? '；开奖后滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元，即第 ' + nextIssue + ' 期开奖前奖池' +
-                (isNewRule ? (pool >= Shared.EIGHT_YI ? '（≥8亿，按升级档）' : '（&lt;8亿，按基本档）') : '') : '') +
-              (sales ? '；本期销量 ' + (sales / 1e8).toFixed(2) + ' 亿元' : '') + '</p>';
-          }
-          if (!isNewRule) {
-            html += '<p class="warn-note">⚠️ 该期开奖早于 ' + Shared.NEW_RULE_DATE + '，适用旧规则（9 奖级），此处按 2026 新规 7 奖级判定，结果仅供参考。</p>';
-          }
-        } else if (pool || sales) {
-          html += '<p class="dim">' +
-            (pool ? '开奖后奖池滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元' : '') +
-            (sales ? '；本期销量 ' + (sales / 1e8).toFixed(2) + ' 亿元' : '') + '</p>';
-        }
-        if (prizes.length) {
-          html += '<p class="dim">📢 该期官方开奖公告：' + prizes.map(function (p) {
-            var amt = p[2];
-            return esc(p[0]) + ' 单注 ' + (amt > 0 ? (amt >= 10000 ? (amt / 10000).toFixed(1) + ' 万' : numFmt(amt) + ' 元') : '—') + ' × ' + numFmt(p[1]) + ' 注';
-          }).join('；') + '</p>';
+
+        // ① 结论先行：最上面一行直接回答「中了没 / 中了什么 / 赚了还是亏了」
+        if (!keys.length) {
+          html += '<div class="ck-verdict ck-verdict-lose">' +
+            '<span class="ck-v-badge">未中奖</span>' +
+            '<span class="ck-v-main"><b>很遗憾，这注没有中奖</b>' +
+            '<span>最佳命中 ' + mF + '+' + mB + ' · ' + numFmt(totalCombos) + ' 注 · 投入 ' + numFmt(cost) + ' 元</span></span></div>';
+        } else {
+          var lvLabels = keys.map(function (lv) {
+            var n = stat[lv].combos;
+            return levelName(lv) + (n > 1 ? ' × ' + numFmt(n) + ' 注' : '');
+          }).join('、');
+          var gainText;
+          if (floatCombos) gainText = '固定奖 ' + numFmt(fixedWin) + ' 元 + 浮动奖 ' + numFmt(floatCombos) + ' 注（以公告为准）';
+          else if (fixedWin >= cost) gainText = '固定奖 ' + numFmt(fixedWin) + ' 元 · 净赚 ' + numFmt(fixedWin - cost) + ' 元';
+          else gainText = '固定奖 ' + numFmt(fixedWin) + ' 元 · 净亏 ' + numFmt(cost - fixedWin) + ' 元';
+          html += '<div class="ck-verdict ck-verdict-win">' +
+            '<span class="ck-v-badge">中奖</span>' +
+            '<span class="ck-v-main"><b>' + lvLabels + '</b>' +
+            '<span>投入 ' + numFmt(cost) + ' 元 · ' + gainText + '</span></span></div>';
         }
 
-        var keys = Object.keys(stat).map(Number).sort(function (a, b2) { return a - b2; });
+        // ② 对照哪一期、开奖号码是什么、各自命中几个
+        html += '<p class="ck-against"><b>第 ' + esc(draw[0]) + ' 期（' + esc(draw[1]) + '）开奖</b>　' +
+          FD.map(pad2).join(' ') + ' <span class="ck-sep">+</span> ' + BD.map(pad2).join(' ') + '</p>' +
+          '<p class="ck-hitline">你的' + FRONT_LABEL + '命中 <b class="ck-hit">' + mF + '</b> 个：' + (hitF.length ? hitF.map(pad2).join(' ') : '—') +
+          '　' + BACK_LABEL + '命中 <b class="ck-hit">' + mB + '</b> 个：' + (hitB.length ? hitB.map(pad2).join(' ') : '—') + '</p>';
+
+        // ③ 未中奖 → 「差一点」；中奖 → 奖级明细
         if (!keys.length) {
-          html += '<p class="ck-miss"><b>很遗憾，未中奖。</b>共 ' + numFmt(totalCombos) + ' 注，投入 ' + numFmt(cost) + ' 元。</p>';
           // 「差一点」：还差几个号能摸到最低奖级（按同一 flag 判定，升级档 / 福运奖同步）
           var flag = GAME.newRuleDate ? (upgraded && isNewRule) : fuyun;
           var nm = nearestMiss(mF, mB, flag);
@@ -165,12 +171,11 @@
             html += '<p class="ck-near"><b>💡 差一点：</b>只差 ' + nm.need + ' 个号——' + optText.join('；或 ') + '。</p>';
           }
         } else {
+          html += '<details class="ck-more" open><summary>奖级明细（' + keys.length + ' 个奖级）</summary>';
           // 包一层 .table-wrap：大复式会命中多个奖级、列宽叠加，窄屏下需要横向滚动，避免把整个面板撑宽。
           html += '<div class="table-wrap"><table class="rules-table"><thead><tr><th>奖级</th><th>中奖条件</th><th>注数</th><th>单注奖金</th><th>小计</th></tr></thead><tbody>';
-          var fixedWin = 0, floatCombos = 0;
           keys.forEach(function (lv) {
             var s2 = stat[lv];
-            if (lv <= 2) floatCombos += s2.combos; else fixedWin += s2.money;
             var per = lv <= 2
               ? (append ? '浮动 ×1.8（追加）' : '浮动')
               : Shared.prizeFixedMoney(lv, GAME.newRuleDate && upgraded) + ' 元';
@@ -181,12 +186,35 @@
           html += '<p><b>固定奖合计：' + numFmt(fixedWin) + ' 元</b>' +
             (floatCombos ? '；另有浮动奖 ' + numFmt(floatCombos) + ' 注（一/二等奖为浮动奖金，以当期官方开奖公告为准' +
               (append ? '；单注最高 1800 万' : (GAME.newRuleDate ? '；单注最高 1000 万' : '')) + '）' : '') + '</p>';
-          html += '<p>投入 ' + numFmt(cost) + ' 元（' + numFmt(totalCombos) + ' 注' + (append ? '，含追加' : '') + '）；固定奖收益 ' + numFmt(fixedWin) + ' 元' +
-            (floatCombos ? '（浮动奖未计入）' : '') + '　→　' +
-            (floatCombos ? '净收益待浮动奖确定' : (fixedWin >= cost
-              ? '<span class="ck-win">净赚 ' + numFmt(fixedWin - cost) + ' 元 🎉</span>'
-              : '<span class="ck-lose">净亏 ' + numFmt(cost - fixedWin) + ' 元</span>')) + '</p>';
+          html += '</details>';
         }
+
+        // ④ 奖池 / 销量 / 官方公告等背景信息：折叠收起，想看再展开
+        var more = '';
+        if (GAME.newRuleDate) {
+          if (ctx.prePool || pool || sales) {
+            more += '<p class="dim">该期（第 ' + esc(draw[0]) + ' 期）开奖前奖池 ' + (ctx.prePool / 1e8).toFixed(2) + ' 亿元' +
+              (isNewRule ? (upgraded ? '（≥8亿，固定奖按升级档兑付）' : '（&lt;8亿，按基本档兑付）') : '') +
+              (pool ? '；开奖后滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元，即第 ' + nextIssue + ' 期开奖前奖池' +
+                (isNewRule ? (pool >= Shared.EIGHT_YI ? '（≥8亿，按升级档）' : '（&lt;8亿，按基本档）') : '') : '') +
+              (sales ? '；本期销量 ' + (sales / 1e8).toFixed(2) + ' 亿元' : '') + '</p>';
+          }
+          if (!isNewRule) {
+            more += '<p class="warn-note">⚠️ 该期开奖早于 ' + Shared.NEW_RULE_DATE + '，适用旧规则（9 奖级），此处按 2026 新规 7 奖级判定，结果仅供参考。</p>';
+          }
+        } else if (pool || sales) {
+          more += '<p class="dim">' +
+            (pool ? '开奖后奖池滚存 ' + (pool / 1e8).toFixed(2) + ' 亿元' : '') +
+            (sales ? '；本期销量 ' + (sales / 1e8).toFixed(2) + ' 亿元' : '') + '</p>';
+        }
+        if (prizes.length) {
+          more += '<p class="dim">📢 该期官方开奖公告：' + prizes.map(function (p) {
+            var amt = p[2];
+            return esc(p[0]) + ' 单注 ' + (amt > 0 ? (amt >= 10000 ? (amt / 10000).toFixed(1) + ' 万' : numFmt(amt) + ' 元') : '—') + ' × ' + numFmt(p[1]) + ' 注';
+          }).join('；') + '</p>';
+        }
+        if (more) html += '<details class="ck-more"><summary>本期奖池 / 销量 / 官方公告</summary>' + more + '</details>';
+
         if (GAME.newRuleDate) {
           html += '<p class="rules-note">按 2026 年 2 月 2 日起施行的新规判定（9 奖级 → 7 奖级）。彩票开奖为独立随机事件，请理性购彩、量力而行。</p>';
         } else {

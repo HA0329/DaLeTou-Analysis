@@ -48,7 +48,7 @@
     netErrorLocalFile: '浏览器禁止 file:// 页面跨域请求。请通过「启动页面.bat」打开本页（本地服务器模式）后再点在线更新',
     netErrorLocalServer: '无法连接体彩官网 / 中彩网，请检查网络或本地服务器（/dlt-api 代理）后重试；当前仍按已有数据显示',
     healthTitle: '体彩官网 / 中彩网',
-    actionsText: '每周一 / 三 / 六 21:45、23:00 自动同步',
+    actionsText: '每周一 / 三 / 六 21:45、23:00、23:30 自动同步',
     net: {
       fileStrategy: 'remote',
       emptySetsOnline: false,

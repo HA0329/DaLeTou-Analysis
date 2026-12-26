@@ -1454,3 +1454,116 @@ html[data-theme="dark"] .hero{background:linear-gradient(135deg,#8e1f28 0%,#6d16
   .rlab-stat b,.expect-tile b{font-size:19px;}
   .expect-box{padding:12px 12px;}
 }
+
+/* ==================== v3.3.0 ==================== */
+
+/* --- 导航分组：24 个分区按「总览 / 分析 / 实验 / 其他」分块，标签做视觉锚点 --- */
+.nav-group{display:flex; align-items:center; gap:3px; flex:0 0 auto; padding-right:8px; margin-right:6px; border-right:1px dashed var(--line);}
+.nav-group:last-child{border-right:0; margin-right:0; padding-right:0;}
+.nav-group-label{flex:0 0 auto; font-size:10.5px; letter-spacing:1px; color:var(--muted); opacity:.72; padding:0 2px 0 4px; white-space:nowrap; user-select:none;}
+@media (min-width:1040px){
+  /* 桌面宽屏：导航直接折成两行，全部分区一眼可见，不必横滑找入口 */
+  .nav{flex-wrap:wrap; overflow-x:visible; row-gap:4px;}
+  .nav-wrap::before,.nav-wrap::after{display:none;}
+}
+
+/* --- 首屏「常用入口」快捷跳转 --- */
+.hero-quick{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px;}
+.hero-quick-label{font-size:11px; letter-spacing:1.5px; color:rgba(255,255,255,.5); margin-right:2px;}
+.hero-quick-link{display:inline-flex; align-items:center; gap:4px; padding:5px 11px; border-radius:999px; font-size:12.5px; color:rgba(255,255,255,.92); text-decoration:none; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.16); transition:background .15s, border-color .15s;}
+.hero-quick-link:hover{background:rgba(255,255,255,.18); border-color:rgba(255,255,255,.42); color:#fff;}
+
+/* --- 通用折叠块：术语词典 / 数据诊所高级信息 / 页脚关于 / 插件技术详情 / 中奖查询明细 --- */
+.glossary, .dm-more, .footer-about, .wb-plugin-more, .ck-more{margin-top:10px;}
+.glossary > summary, .dm-more > summary, .footer-about > summary, .wb-plugin-more > summary, .ck-more > summary{
+  cursor:pointer; font-size:12.5px; color:var(--muted); list-style:none; padding:5px 0; user-select:none;
+}
+.glossary > summary::-webkit-details-marker, .dm-more > summary::-webkit-details-marker, .footer-about > summary::-webkit-details-marker,
+.wb-plugin-more > summary::-webkit-details-marker, .ck-more > summary::-webkit-details-marker{display:none;}
+.glossary > summary::before, .dm-more > summary::before, .footer-about > summary::before, .wb-plugin-more > summary::before, .ck-more > summary::before{
+  content:'▸ '; display:inline-block; color:var(--muted);
+}
+.glossary[open] > summary::before, .dm-more[open] > summary::before, .footer-about[open] > summary::before,
+.wb-plugin-more[open] > summary::before, .ck-more[open] > summary::before{content:'▾ ';}
+.glossary > summary:hover, .dm-more > summary:hover, .footer-about > summary:hover, .wb-plugin-more > summary:hover, .ck-more > summary:hover{color:var(--ink);}
+
+/* 术语小词典 */
+.glossary{border:1px solid var(--line); border-radius:14px; background:var(--surface-2); padding:8px 16px;}
+.glossary dl{margin:4px 0 8px; display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; font-size:12.5px; line-height:1.75;}
+.glossary dt{font-weight:700; color:var(--ink); white-space:nowrap;}
+.glossary dd{margin:0; color:var(--ink-2);}
+@media (max-width:640px){
+  .glossary dl{grid-template-columns:1fr; gap:0;}
+  .glossary dt{margin-top:8px;}
+}
+
+/* 插件卡片：技术详情折叠 */
+.wb-plugin-more{margin-top:6px; padding-top:2px; border-top:1px solid var(--line);}
+.wb-plugin-more > summary{font-size:11.5px; padding:4px 0;}
+.wb-plugin-more .wb-plugin-id{font-size:11px; color:var(--muted); font-family:"SF Mono",ui-monospace,monospace; margin:2px 0 6px;}
+.wb-plugin-more .wb-plugin-tags{margin-bottom:6px;}
+.wb-plugin-more .wb-plugin-foot{border-top:0; padding-top:0;}
+
+/* 数据诊所 / 页脚折叠内排版 */
+.dm-more{padding-top:2px; border-top:1px dashed var(--line);}
+.dm-more .dm-summary{margin-top:6px;}
+.dm-more .btn{margin-top:6px;}
+.footer-about{display:inline-block; margin-top:0; text-align:left;}
+.footer-about > summary{font-size:11.5px; padding:2px 0;}
+.footer-about-body{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:4px 0 2px;}
+
+/* 插件停用占位：整行通栏 + 更紧凑；概览卡片网格不再被挤成一窄列 */
+.cards.plugin-disabled{display:block;}
+.plugin-disabled::before{content:"⏸ 插件已停用：" attr(data-plugin-disabled) " · 到页面底部「插件中心」可重新启用"; padding:16px 14px; font-size:12.5px; line-height:1.6;}
+.plugin-disabled > *{display:none !important;}
+
+/* 遗漏表：手机端列序由 JS 切换，单元格保持单行避免挤成多行 */
+#omitFrontTable td, #omitBackTable td{white-space:nowrap;}
+
+/* 共现 TOP10：手机端两行排版，徽章不竖排 */
+.badge{white-space:nowrap;}
+.co-top-row{flex-wrap:wrap; row-gap:2px;}
+.co-top-row .co-meta{display:flex; align-items:center; gap:8px; margin-left:auto; min-width:0;}
+.co-top-row .co-meta .cnt{margin-left:0; text-align:right;}
+@media (max-width:640px){
+  .co-top-row .co-meta{flex:1 1 100%; margin-left:0; padding-left:33px; justify-content:flex-start; flex-wrap:wrap;}
+  .co-top-row .co-meta .cnt{margin-left:0; text-align:left;}
+  .co-top-row .co-pair{white-space:nowrap;}
+}
+
+/* 奖金面板：返奖率卡片的小字口径说明 */
+.mini-stat .s{display:block; margin-top:3px; font-size:10.5px; line-height:1.5; color:var(--muted);}
+
+/* 中奖查询：结论前置 */
+.ck-verdict{display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:12px; margin-bottom:10px; border:1px solid var(--line); background:var(--surface-2);}
+.ck-verdict .ck-v-badge{flex:0 0 auto; padding:4px 12px; border-radius:999px; font-size:12.5px; font-weight:750; letter-spacing:.5px;}
+.ck-verdict .ck-v-main{display:flex; flex-direction:column; gap:2px; min-width:0; font-size:13px;}
+.ck-verdict .ck-v-main b{font-size:15px; line-height:1.4;}
+.ck-verdict .ck-v-main span{font-size:12px; color:var(--muted);}
+.ck-verdict-win{border-color:rgba(31,122,82,.35); background:var(--green-soft);}
+.ck-verdict-win .ck-v-badge{background:var(--green); color:#fff;}
+.ck-verdict-win .ck-v-main b{color:var(--green);}
+.ck-verdict-lose{border-color:var(--line-strong);}
+.ck-verdict-lose .ck-v-badge{background:var(--chip); color:var(--chip-ink);}
+.ck-against{margin:4px 0 2px !important;}
+.ck-hitline{margin:2px 0 8px !important; font-size:13px;}
+.ck-more > summary{font-size:12px;}
+.ck-more[open] > summary{margin-bottom:4px;}
+
+/* 数据文件没加载到时的提示块 */
+.load-error{max-width:640px; margin:28px auto; padding:22px 22px 18px; border:1px solid rgba(200,16,46,.3); border-radius:14px; background:var(--card); color:var(--ink); text-align:center;}
+.load-error-title{font-size:17px; font-weight:750; margin-bottom:6px;}
+.load-error-msg{font-size:13.5px; line-height:1.75; color:var(--ink-2); margin:0 0 14px;}
+.load-error-sub{font-size:12px; color:var(--muted); margin:10px 0 0;}
+
+/* 顶栏「在线更新」弱化为次级按钮（仍保留一点强调色文字，方便找到） */
+.btn-update{color:var(--blue-d); font-weight:650;}
+html[data-theme="dark"] .btn-update{color:var(--blue);}
+
+/* 回测表：手机端横滑时首列（方法名）固定，滚动时仍知道在看哪个方法 */
+@media (max-width:640px){
+  #btTable th:first-child, #btTable td:first-child{position:sticky; left:0; z-index:2; background:var(--card); box-shadow:1px 0 0 var(--line);}
+  #btTable th:first-child{background:var(--table-head); z-index:3;}
+  #btTable td:first-child, #btTable th{white-space:nowrap;}
+  #btTable td:nth-child(2){white-space:nowrap;}
+}

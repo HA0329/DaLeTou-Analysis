@@ -37,9 +37,44 @@
       var DRAWS_PER_YEAR = GAME.draw.weekdays.length * 52;   // 3 期 / 周 × 52 周 = 156 期 / 年
 
       if (!window[D.rowsVar] || !window[D.rowsVar].length) {
-        document.body.insertAdjacentHTML('afterbegin',
-          '<p class="load-error">数据加载失败：未找到同目录 ' + D.name + ' 数据文件（或 ' + D.rowsVar + ' 为空）。请确认 ' + D.name + ' 与页面在同一目录，或运行 ' + cfg.updateCmd + ' 重新生成。</p>');
+        showLoadError();
         return;
+      }
+
+      // 数据文件没加载到（网络抖动 / 文件缺失）时给一句人话 + 一个「重新加载」按钮，而不是让人去敲命令行
+      function showLoadError() {
+        var html = '<div class="load-error" role="alert">' +
+          '<div class="load-error-title">⚠️ 数据文件没能加载</div>' +
+          '<p class="load-error-msg">页面需要同目录的 <b>' + esc(D.name) + '</b> 才能显示统计。多半是网络闪断，或者 ' + esc(D.name) + ' 与页面不在同一个文件夹。</p>' +
+          '<button type="button" class="btn btn-primary" id="btnLoadRetry">重新加载数据</button>' +
+          '<p class="load-error-sub">点一次试试；仍不行就刷新页面，或确认同目录下存在 ' + esc(D.name) + '。</p>' +
+          '</div>';
+        document.body.insertAdjacentHTML('afterbegin', html);
+        var btn = document.getElementById('btnLoadRetry');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          btn.textContent = '正在重新加载…';
+          var script = document.createElement('script');
+          script.src = D.name + '?t=' + Date.now();
+          script.onload = function () {
+            if (window[D.rowsVar] && window[D.rowsVar].length) {
+              if (location && typeof location.reload === 'function') location.reload();
+              return;
+            }
+            btn.disabled = false;
+            btn.textContent = '重新加载数据';
+            var sub = document.querySelector('.load-error-sub');
+            if (sub) sub.textContent = '仍然没拿到数据：请检查网络后刷新页面。';
+          };
+          script.onerror = function () {
+            btn.disabled = false;
+            btn.textContent = '重新加载数据';
+            var sub = document.querySelector('.load-error-sub');
+            if (sub) sub.textContent = '仍然没拿到数据：请检查网络后刷新页面。';
+          };
+          document.head.appendChild(script);
+        });
       }
 
   // ---------- 状态 ----------
@@ -406,6 +441,28 @@
     }, 30);
   }
 
+  // 快速「已是最新」判断：
+  // 数据已经覆盖最近一次开奖时，先比对本目录 latest.json（几百字节），一致就不再直连数据源——
+  // 线上点一次「在线更新」从十几秒降到一瞬间。只要数据落后于最近开奖时间、
+  // 或者 latest.json 拿不到 / 没有本彩种的键，就照常走完整更新流程，绝不会漏掉新开奖。
+  function fetchManifestInfo() {
+    return fetchWithTimeout('latest.json?t=' + Date.now(), 4000).then(function (res) {
+      if (!res || !res.ok) return null;
+      return res.json();
+    }).then(function (manifest) {
+      var info = manifest && manifest[NET.latestKey];
+      if (!info || !info.latest) return null;
+      return info;
+    }).catch(function () { return null; });
+  }
+
+  function isDataCurrentBySchedule() {
+    if (!state.rows || !state.rows.length || !Shared.prevDrawInfo || !Shared.fmtDate) return false;
+    var pv = Shared.prevDrawInfo();
+    if (!pv || !pv.time) return false;
+    return String(state.rows[0][1] || '') >= Shared.fmtDate(pv.time);
+  }
+
   async function doUpdate() {
     if (btnBusy) { toast('⏳ 正在更新，请稍候…', null); return; }
     // 大乐透（fileStrategy='remote'）：file:// 没有本地服务器，不能写盘、也不应请求 127.0.0.1，改为只读同步云端数据。
@@ -417,8 +474,18 @@
     }
     pendingUpdate = null;
     btnBusy = true;
-    setUpdateUI(true, 2, '正在连接数据源…');
+    setUpdateUI(true, 2, '正在核对最新期号…');
     try {
+      // 快速通道：数据已覆盖最近一次开奖 + latest.json 与本地期号一致 → 直接判定已是最新
+      if (isDataCurrentBySchedule()) {
+        var minfo = await fetchManifestInfo();
+        var curIssue = String((state.rows[0] && state.rows[0][0]) || '');
+        if (minfo && String(minfo.latest) <= curIssue) {
+          toast('✅ 已是最新：第 ' + state.rows[0][0] + ' 期（' + state.rows[0][1] + '），无需再访问数据源', true);
+          return;
+        }
+      }
+      setUpdateUI(true, 4, '正在连接数据源…');
       var rows = null, added = 0, via = 'online', srcName = '';
       var curLatest = String((state.rows[0] && state.rows[0][0]) || '');
 
@@ -695,31 +762,36 @@
     var stateLabel = PLUGIN_STATES[st] || st;
     var switchTitle = enabled ? '点击停用' : (st === 'error' ? '点击重试' : '点击启用');
     var switchLabel = enabled ? '停用插件：' : (st === 'error' ? '重试插件：' : '启用插件：');
-    var tags = '<span class="wb-plugin-tag wb-plugin-tag-cat">' + esc(PLUGIN_CATS[p.category] || p.category) + '</span>';
+    // 面向普通用户只留：图标 / 名称 / 状态 / 一句话描述 / 分类标签 / 开关；
+    // 插件 ID、版本、声明权限、依赖与渲染耗时收进「技术详情」，需要排查时再展开。
+    var catTag = '<div class="wb-plugin-tags"><span class="wb-plugin-tag wb-plugin-tag-cat">' + esc(PLUGIN_CATS[p.category] || p.category) + '</span></div>';
+    var techTags = '';
     (p.permissions || []).forEach(function (perm) {
-      tags += '<span class="wb-plugin-tag" title="声明权限">' + esc(perm) + '</span>';
+      techTags += '<span class="wb-plugin-tag" title="声明权限">' + esc(perm) + '</span>';
     });
     deps.forEach(function (depId) {
-      tags += '<span class="wb-plugin-tag wb-plugin-tag-dep" title="' + esc(depId) + '">依赖 ' + esc(nameMap[depId] || depId) + '</span>';
+      techTags += '<span class="wb-plugin-tag wb-plugin-tag-dep" title="' + esc(depId) + '">依赖 ' + esc(nameMap[depId] || depId) + '</span>';
     });
+    var statHtml = p.hasRender
+      ? '<span class="wb-plugin-stat">最近渲染 ' + (p.lastRenderMs || 0) + ' ms</span><span class="wb-plugin-stat">累计 ' + (p.renderCount || 0) + ' 次</span>'
+      : '<span class="wb-plugin-stat">按需交互</span><span class="wb-plugin-stat">无独立渲染输出</span>';
     return '<article class="wb-plugin-card' + (st === 'error' ? ' is-error' : '') + (st === 'disabled' ? ' is-off' : '') + '" data-plugin-card="' + esc(p.id) + '">' +
       '<div class="wb-plugin-head">' +
         '<span class="wb-plugin-icon tone-' + icon.tone + '" aria-hidden="true">' + icon.g + '</span>' +
         '<div class="wb-plugin-idbox">' +
           '<div class="wb-plugin-name-row"><h3 class="wb-plugin-name">' + esc(p.name) + '</h3>' +
           '<span class="wb-plugin-state st-' + st + '"><i aria-hidden="true"></i>' + esc(stateLabel) + '</span></div>' +
-          '<div class="wb-plugin-id">' + esc(p.id) + ' · v' + esc(p.version) + '</div>' +
         '</div>' +
         '<button type="button" class="wb-switch' + (enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + (enabled ? 'true' : 'false') + '" aria-label="' + switchLabel + esc(p.name) + '" title="' + switchTitle + '" data-plugin-toggle="' + esc(p.id) + '"><span class="wb-switch-thumb" aria-hidden="true"></span></button>' +
       '</div>' +
       '<p class="wb-plugin-desc">' + esc(p.description) + '</p>' +
-      '<div class="wb-plugin-tags">' + tags + '</div>' +
-      '<div class="wb-plugin-foot">' +
-        (p.hasRender
-          ? '<span class="wb-plugin-stat">最近渲染 ' + (p.lastRenderMs || 0) + ' ms</span><span class="wb-plugin-stat">累计 ' + (p.renderCount || 0) + ' 次</span>'
-          : '<span class="wb-plugin-stat">按需交互</span><span class="wb-plugin-stat">无独立渲染输出</span>') +
-      '</div>' +
+      catTag +
       (p.errorCount ? '<div class="wb-plugin-error">异常 ' + p.errorCount + ' 次' + (p.lastError ? '：' + esc(p.lastError) : '') + '</div>' : '') +
+      '<details class="wb-plugin-more"><summary>技术详情</summary>' +
+        '<div class="wb-plugin-id">' + esc(p.id) + ' · v' + esc(p.version) + '</div>' +
+        (techTags ? '<div class="wb-plugin-tags">' + techTags + '</div>' : '') +
+        '<div class="wb-plugin-foot">' + statHtml + '</div>' +
+      '</details>' +
       '</article>';
   }
 
@@ -836,8 +908,14 @@
         var s = pluginHost.getSnapshot(depId);
         return s ? s.name : depId;
       });
-      toast((before.enabled ? '已停用插件：' : '已启用插件：') + before.name +
-        (extraNames.length ? '（已自动启用依赖：' + extraNames.join('、') + '）' : ''), true);
+      var toastMsg = (before.enabled ? '已停用插件：' : '已启用插件：') + before.name +
+        (extraNames.length ? '（已自动启用依赖：' + extraNames.join('、') + '）' : '');
+      if (before.enabled) {
+        // 误关了一个面板时，不用翻回插件中心：提示条上直接给「撤销」
+        toast(toastMsg, true, { label: '撤销', onClick: function () { togglePlugin(id); } });
+      } else {
+        toast(toastMsg, true);
+      }
     }
     renderPluginCenter();
   }
@@ -1138,6 +1216,7 @@
       var poolOpts = {
         series: [{ data: poolData, color: '#2f6fd6', width: 1.4, name: '奖池 ', tipFmt: function (v) { return v.toFixed(2) + ' 亿'; } }],
         xLabels: labels,
+        yMin: 0,
         yFmt: function (v) { return v.toFixed(0) + '亿'; }
       };
       if (HAS_UPGRADE) poolOpts.hLines = [{ v: 8, color: '#c0392b', label: '8亿升级线' }];
@@ -1161,6 +1240,7 @@
       Charts.line($('chartSales'), {
         series: [{ data: salesData, color: '#e9a23b', width: 1.4, name: '销量 ', tipFmt: function (v) { return v.toFixed(2) + ' 亿'; } }],
         xLabels: labels,
+        yMin: 0,
         yFmt: function (v) { return v.toFixed(0) + '亿'; }
       });
     });
@@ -1259,29 +1339,67 @@
     $('frontColdList').innerHTML = rankList(S.frontFreqList.slice(-10).reverse(), 'f');
   }
 
+  // 手机窄屏下把最常看的「当前遗漏 / 回补压力 / 状态」挪到号码右侧，免去横向滑动找列；
+  // 排序键绑定在表头 data-k 上，与列的顺序无关。
+  function isNarrowViewport() {
+    try {
+      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 640px)').matches;
+    } catch (e) { /* 忽略：退回到 innerWidth */ }
+    return typeof window.innerWidth === 'number' && window.innerWidth <= 640;
+  }
+
   function buildOmitTables() {
+    var OMIT_COLS = [
+      { k: 'num', label: '号码', sortable: true },
+      { k: 'count', label: '出现次数', sortable: true },
+      { k: 'freq', label: '频率', sortable: true },
+      { k: 'avgOmit', label: '平均遗漏', sortable: true },
+      { k: 'maxOmit', label: '最大遗漏', sortable: true },
+      { k: 'omitStd', label: '遗漏标准差', sortable: true },
+      { k: 'curOmit', label: '当前遗漏', sortable: true },
+      { k: 'pressure', label: '回补压力', sortable: true },
+      { k: 'status', label: '状态', sortable: false }
+    ];
+    var NARROW_ORDER = ['num', 'curOmit', 'pressure', 'status', 'count', 'freq', 'avgOmit', 'maxOmit', 'omitStd'];
     function omitTable(elId, list, zone, st) {
       var key = st.key, asc = st.asc;
+      var cols = OMIT_COLS;
+      if (isNarrowViewport()) {
+        cols = NARROW_ORDER.map(function (k) {
+          for (var i = 0; i < OMIT_COLS.length; i++) if (OMIT_COLS[i].k === k) return OMIT_COLS[i];
+          return null;
+        }).filter(Boolean);
+      }
       var rows = list.slice().sort(function (a, b) {
         var va = a[key], vb = b[key];
         return asc ? va - vb : vb - va;
       });
-      function th(k, text) {
-        return '<th data-k="' + k + '">' + text + (k === key ? (asc ? ' ▲' : ' ▼') : '') + '</th>';
+      function tdOf(r, k) {
+        if (k === 'num') return '<td>' + ball(r.num, zone, true) + '</td>';
+        if (k === 'count') return '<td>' + r.count + '</td>';
+        if (k === 'freq') return '<td>' + r.freq + '%</td>';
+        if (k === 'avgOmit') return '<td>' + r.avgOmit + '</td>';
+        if (k === 'maxOmit') return '<td>' + r.maxOmit + '</td>';
+        if (k === 'omitStd') return '<td>' + r.omitStd + '</td>';
+        if (k === 'curOmit') return '<td><b>' + r.curOmit + '</b></td>';
+        if (k === 'pressure') return '<td>' + r.pressure + '</td>';
+        if (k === 'status') {
+          var badge = r.curOmit === 0 ? '<span class="badge good">最新开出</span>'
+            : r.pressure >= 2 ? '<span class="badge cold">偏冷</span>'
+            : r.pressure <= 0.6 ? '<span class="badge hot">活跃</span>'
+            : '<span class="badge norm">正常</span>';
+          return '<td>' + badge + '</td>';
+        }
+        return '<td>—</td>';
       }
-      var html = '<thead><tr>' + th('num', '号码') + th('count', '出现次数') + th('freq', '频率') +
-        th('avgOmit', '平均遗漏') + th('maxOmit', '最大遗漏') + th('omitStd', '遗漏标准差') +
-        th('curOmit', '当前遗漏') + th('pressure', '回补压力') + '<th>状态</th></tr></thead><tbody>';
-      rows.forEach(function (r) {
-        var badge = r.curOmit === 0 ? '<span class="badge good">最新开出</span>'
-          : r.pressure >= 2 ? '<span class="badge cold">偏冷</span>'
-          : r.pressure <= 0.6 ? '<span class="badge hot">活跃</span>'
-          : '<span class="badge norm">正常</span>';
-        html += '<tr><td>' + ball(r.num, zone, true) + '</td><td>' + r.count + '</td><td>' + r.freq + '%</td>' +
-          '<td>' + r.avgOmit + '</td><td>' + r.maxOmit + '</td><td>' + r.omitStd + '</td>' +
-          '<td><b>' + r.curOmit + '</b></td><td>' + r.pressure + '</td><td>' + badge + '</td></tr>';
-      });
-      $(elId).innerHTML = html + '</tbody>';
+      var head = '<thead><tr>' + cols.map(function (c) {
+        if (!c.sortable) return '<th>' + c.label + '</th>';
+        return '<th data-k="' + c.k + '">' + c.label + (c.k === key ? (asc ? ' ▲' : ' ▼') : '') + '</th>';
+      }).join('') + '</tr></thead>';
+      var body = '<tbody>' + rows.map(function (r) {
+        return '<tr>' + cols.map(function (c) { return tdOf(r, c.k); }).join('') + '</tr>';
+      }).join('') + '</tbody>';
+      $(elId).innerHTML = head + body;
     }
     omitTable('omitFrontTable', S.frontOmit, 'f', omitSort.front);
     omitTable('omitBackTable', S.backOmit, 'b', omitSort.back);
@@ -1658,10 +1776,10 @@
     });
     $('coTopList').innerHTML = '<ul class="rank-list">' + S.coTop.slice(0, 10).map(function (x, idx) {
       var ratio = S.pairExpected ? (x.count / S.pairExpected) : 0;
-      var badge = x.significant ? '<span class="badge warn">校正后显著偏离</span>' : '';
-      return '<li><span class="rk">' + (idx + 1) + '</span>' + ball(x.a, 'f', true) + ball(x.b, 'f', true) +
-        '<span class="fw6">' + pad2(x.a) + ' + ' + pad2(x.b) + '</span>' +
-        '<span class="cnt">' + x.count + ' 次 · 期望 ' + x.expected + ' · 期望的 ' + ratio.toFixed(2) + ' 倍 · 校正 p=' + pValueText(x.adjustedP) + '</span>' + badge + '</li>';
+      var badge = x.significant ? '<span class="badge warn" title="经 Bonferroni 多重比较校正后仍显著偏离期望">显著偏离</span>' : '';
+      return '<li class="co-top-row"><span class="rk">' + (idx + 1) + '</span>' + ball(x.a, 'f', true) + ball(x.b, 'f', true) +
+        '<span class="fw6 co-pair">' + pad2(x.a) + ' + ' + pad2(x.b) + '</span>' +
+        '<span class="co-meta"><span class="cnt">' + x.count + ' 次 · 期望 ' + x.expected + ' · 期望的 ' + ratio.toFixed(2) + ' 倍 · 校正 p=' + pValueText(x.adjustedP) + '</span>' + badge + '</span></li>';
     }).join('') + '</ul>';
   }
 
@@ -1701,14 +1819,16 @@
   function buildPrize() {
     var ps = S.prizeStats;
     $('prizeStats').innerHTML = [
-      { k: '平均返奖率', v: ps.payoutAvg ? pct(ps.payoutAvg) : '—', cls: 'big' },
-      { k: '返奖率中位数', v: ps.payoutMedian ? pct(ps.payoutMedian) : '—', cls: '' },
-      { k: '返奖率区间', v: ps.payout.length ? pct(ps.payoutMin) + ' ~ ' + pct(ps.payoutMax) : '—', cls: '' },
+      { k: '加权返奖率', v: ps.overallRate ? pct(ps.overallRate) : '—', cls: 'big', s: '全部期次派奖总额 ÷ 销量总额（整体口径，与「期望账」同一算法）' },
+      { k: '单期返奖率均值', v: ps.payoutAvg ? pct(ps.payoutAvg) : '—', cls: '', s: '每期返奖率的简单平均，小销量期会放大数值' },
+      { k: '返奖率中位数', v: ps.payoutMedian ? pct(ps.payoutMedian) : '—', cls: '', s: '一半期次高于、一半低于此值' },
+      { k: '返奖率区间', v: ps.payout.length ? pct(ps.payoutMin) + ' ~ ' + pct(ps.payoutMax) : '—', cls: '', s: '范围内最低 ~ 最高' },
       { k: '一等奖中奖注数合计', v: ps.levels['一等奖'] ? fmtNum(ps.levels['一等奖'].notes) + ' 注' : '—', cls: '' },
       { k: '一等奖单注最高（范围内）', v: ps.jackpot.length ? fmtMoney(Math.max.apply(null, ps.jackpot.map(function (x) { return x.amount; }))) : '—', cls: '' },
       { k: '有公告的期数', v: ps.hasAnnouncement + ' / ' + S.n, cls: '' }
     ].map(function (c) {
-      return '<div class="mini-stat"><div class="k">' + c.k + '</div><div class="v ' + c.cls + '">' + c.v + '</div></div>';
+      return '<div class="mini-stat"><div class="k">' + c.k + '</div><div class="v ' + c.cls + '">' + c.v + '</div>' +
+        (c.s ? '<div class="s">' + c.s + '</div>' : '') + '</div>';
     }).join('');
 
     // 一等奖单注奖金走势（近 200 期：全量 2900+ 点会挤成一片红噪声，看不出趋势）
@@ -2110,7 +2230,7 @@
   }
 
   // ---------- 开奖记录 ----------
-  var recPage = 0, recPageSize = 50, recQuery = '';
+  var recPage = 0, recPageSize = 20, recQuery = '';
   var recOpen = {};
   function renderRecords() {
     var list = state.rows;
@@ -2530,13 +2650,19 @@
     box.innerHTML =
       '<div class="dm-summary">' +
         '<div class="dm-cell"><span>本地校验</span><b>' + (report.ok ? '结构通过' : '存在错误') + '</b></div>' +
-        '<div class="dm-cell"><span>规则版本</span><b>' + esc(report.checks.rules.ruleVersion) + '</b></div>' +
-        '<div class="dm-cell"><span>缺失奖池</span><b>' + c.missingPool + ' 期</b></div>' +
-        '<div class="dm-cell"><span>缺失销量</span><b>' + c.missingSales + ' 期</b></div>' +
-        '<div class="dm-cell"><span>缺开奖公告</span><b>' + c.missingAnnouncement + ' 期</b></div>' +
-        '<div class="dm-cell"><span>快照来源</span><b class="fs13">' + esc(source) + '</b></div>' +
+        '<div class="dm-cell"><span>发现的问题</span><b>' + (report.issues.length ? report.issues.length + ' 项' : '无') + '</b></div>' +
       '</div>' +
-      '<ul class="dm-issues">' + issueHtml + '</ul>';
+      '<ul class="dm-issues">' + issueHtml + '</ul>' +
+      // 规则版本 / 快照来源 / 缺失统计属于排查用信息，折叠起来不占主视觉
+      '<details class="dm-more"><summary>技术细节：规则版本 / 快照来源 / 缺失统计</summary>' +
+        '<div class="dm-summary">' +
+          '<div class="dm-cell"><span>规则版本</span><b>' + esc(report.checks.rules.ruleVersion) + '</b></div>' +
+          '<div class="dm-cell"><span>快照来源</span><b class="fs13">' + esc(source) + '</b></div>' +
+          '<div class="dm-cell"><span>缺失奖池</span><b>' + c.missingPool + ' 期</b></div>' +
+          '<div class="dm-cell"><span>缺失销量</span><b>' + c.missingSales + ' 期</b></div>' +
+          '<div class="dm-cell"><span>缺开奖公告</span><b>' + c.missingAnnouncement + ' 期</b></div>' +
+        '</div>' +
+      '</details>';
     appendUniformity(box);
   }
 
@@ -2974,10 +3100,15 @@
     }, { rootMargin: '-20% 0px -65% 0px' });
     document.querySelectorAll('section[id]').forEach(function (el) { io.observe(el); });
 
-    var resizeTimer = null;
+    var resizeTimer = null, lastNarrow = isNarrowViewport();
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { Charts.redrawAll(); updateScrollOffset(); markScrollableTables(); }, 200);
+      resizeTimer = setTimeout(function () {
+        Charts.redrawAll(); updateScrollOffset(); markScrollableTables();
+        // 跨过 640px 断点（横竖屏切换 / 拖窗口）时，遗漏表按新列序重排
+        var nowNarrow = isNarrowViewport();
+        if (nowNarrow !== lastNarrow) { lastNarrow = nowNarrow; buildOmitTables(); }
+      }, 200);
     });
 
     // 宿主不可用时兜底：仍按传统方式绑定各面板事件

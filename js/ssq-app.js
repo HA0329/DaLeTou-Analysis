@@ -40,7 +40,7 @@
     netErrorLocalFile: '无法连接新浪彩票，且本地 ssq-data.js 也没有更新。请联网后重试；当前仍按已有数据显示',
     netErrorLocalServer: '无法连接福彩官网 / 新浪彩票，请检查本地服务器（/ssq-api）与网络后重试；当前仍按已有数据显示',
     healthTitle: '中国福彩官网 / 新浪彩票',
-    actionsText: '周二 / 周四 / 周日 21:45 起（23:00 兜底）',
+    actionsText: '周二 / 周四 / 周日 21:45 起（23:00、23:30 兜底）',
     repoFallbackNote: '在线源不可用时读取 ssq-data.js',
     net: {
       fileStrategy: 'online-first',

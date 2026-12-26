@@ -170,7 +170,7 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,.55)';
     ctx.font = '700 13px ' + MONO;
-    ctx.fillText('SHARE CARD', W - 90, 96);
+    ctx.fillText('数据截至', W - 90, 96);
     ctx.fillStyle = 'rgba(255,255,255,.45)';
     ctx.font = '500 13px ' + MONO;
     ctx.fillText(String(d.latestIssue || ''), W - 90, 124);
@@ -187,7 +187,7 @@
     ctx.fillStyle = '#245a9b';
     ctx.font = '700 15px ' + SANS;
     ctx.letterSpacing = '5px';
-    ctx.fillText('NEXT DRAW · 研究参考', 92, 230);
+    ctx.fillText('下期开奖 · 研究参考', 92, 230);
     ctx.letterSpacing = '0px';
 
     ctx.fillStyle = '#1f2937';
@@ -213,7 +213,7 @@
     ctx.fillStyle = '#6b7280';
     ctx.font = '600 13px ' + SANS;
     ctx.letterSpacing = '3px';
-    ctx.fillText('PICK · 推荐组合', 92, 500);
+    ctx.fillText('推荐组合', 92, 500);
     ctx.letterSpacing = '0px';
 
     var M = S.main;
@@ -235,7 +235,7 @@
     ctx.fillStyle = '#6b7280';
     ctx.font = '600 13px ' + SANS;
     ctx.letterSpacing = '3px';
-    ctx.fillText('SCORE · 评分靠前号码', 92, 708);
+    ctx.fillText('评分靠前号码', 92, 708);
     ctx.letterSpacing = '0px';
 
     var T = S.top;
@@ -257,7 +257,7 @@
     ctx.fillStyle = '#6b7280';
     ctx.font = '600 13px ' + SANS;
     ctx.letterSpacing = '3px';
-    ctx.fillText('OTHER TICKETS · 另外两注', 92, 1040);
+    ctx.fillText('另外两注', 92, 1040);
     ctx.letterSpacing = '0px';
 
     var O = S.other;
@@ -288,7 +288,7 @@
 
     ctx.fillStyle = '#245a9b';
     ctx.font = '600 14px ' + MONO;
-    ctx.fillText('github.com/HA0329/DaLeTou-Analysis', 92, 1286);
+    ctx.fillText('数据来源：官方开奖公告 · 全部计算在浏览器本地完成', 92, 1286);
 
     var time = new Date(d.generatedAt || Date.now());
     ctx.textAlign = 'right';
