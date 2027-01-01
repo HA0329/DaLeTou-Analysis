@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.3.1 — 2027-01-01（协议变更：MIT → PolyForm Noncommercial 1.0.0，禁止商用）
+
+- **LICENSE**：替换为 PolyForm Noncommercial License 1.0.0 官方全文（含 `Required Notice: Copyright (c) 2026 HA0329`），明确只允许非商业用途——个人学习、研究、实验、业余项目、私人娱乐，以及慈善 / 教育 / 公共科研 / 公共安全卫生 / 环保 / 政府机构使用；任何商业用途（出售、付费产品集成、广告或订阅变现、企业内部商业运营等）均被禁止，商用需作者书面授权。
+- `package.json` 的 `license` 字段改为 SPDX 标识 `PolyForm-Noncommercial-1.0.0`；README「License」段改写为中文要点（允许 / 禁止 / 商业授权 / 数据来源与旧版 MIT 说明）。
+- 两个页面页脚新增「📄 许可协议」声明条（链到仓库 LICENSE），与原有「法律与娱乐提醒」并列；版本号 3.3.1 / 缓存 `dlt-cache-v3.3.1`。
+- 新增 `test/license.test.js`（LICENSE 文本、package.json、README、两页页脚四处一致，防止回退成 MIT 或宽松协议）。
+- 说明：v3.3.1 之前已按 MIT 发布的旧版本，他人已获得的副本无法追回；自本版本起仓库现行协议为禁止商用的 PolyForm Noncommercial 1.0.0。
+- 测试修复：`test/ssq-sources.test.js` 的「在线比对缺期」用例原先硬编码 `2026150`，数据自动更新到 2026151 后该期已存在于本地、`missing` 变空导致误报；改为取真实数据中的次新一期构造缺期样本，不再随数据更新失效（全量 208 项通过）。
+
 ## 3.3.0 — 2026-12-27（main，「实际使用者视角评审」全部整改：入口 / 在线更新 / 移动端细节 / 文案口径）
 
 ### P0：首屏入口、在线更新、插件停用占位、自动更新补跑

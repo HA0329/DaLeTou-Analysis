@@ -111,12 +111,15 @@ test('双色球 HTML / JS 按钮与数据源契约', () => {
 
 test('在线比对：核对近期期号，返回本地缺期（在线有、本地无）', async () => {
   const originalFetch = global.fetch;
-  const online = [cwlItem(latest), { code: '2026150', red: '1,2,3,4,5,6', blue: '7' }];
+  // 用真实数据里的「次新一期」当缺期样本：本地数据去掉这一期，在线列表却包含它（避免硬编码期号随数据更新失效）
+  const missingRow = rows[1];
+  const localWithout = rows.filter((r) => r[0] !== missingRow[0]);
+  const online = [cwlItem(latest), cwlItem(missingRow)];
   global.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ state: 0, result: online }) });
   try {
-    const v = await Sources.verifyContinuity(rows, { sources: ['cwl'], cwlBase: 'https://example.test/ssq-api' });
+    const v = await Sources.verifyContinuity(localWithout, { sources: ['cwl'], cwlBase: 'https://example.test/ssq-api' });
     assert.equal(v.online, true);
-    assert.deepEqual(v.missing, ['2026150']);
+    assert.deepEqual(v.missing, [missingRow[0]]);
     assert.equal(v.sourceName, '中国福彩官网');
   } finally {
     global.fetch = originalFetch;
